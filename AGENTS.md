@@ -1,71 +1,80 @@
-# TradeKit (forward_kit) — AGENTS.md
+# TRADE_doc — AGENTS.md
 
 **任何代码更改前必须检查本文件**，了解项目架构和约定，避免改动破坏整体。
+
+> 本文件与 `CLAUDE.md` 保持同步（内容一致），修改项目约定时请两处同时更新。
 
 ---
 
 ## 项目概述
 
-TradeKit 是免费开源的外贸单证生成工具，支持 19 种国际贸易单证，中英双语，A4 横版 PDF 一键导出。
+TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸易单证 + 4 个实用工具），中英双语，支持 PDF 与 Excel 导出。
 
-- **线上地址：** http://tradekit.treedeep.cn/
+- **线上地址：** （待申请新域名后补充。旧域名 `tradekit.treedeep.cn` 已于 2026-07-12 的 `29cc46a` 提交中从全站移除：canonical / hreflang / og:url / JSON-LD / GoatCounter 埋点一并删除；该域名现已无法访问）
+- **仓库：** https://github.com/chenzhang9240-a11y/TRADE_doc
 - **技术栈：** 原生 HTML/CSS/JavaScript — **纯前端、无构建工具、无框架、无后端**
-- **PDF 导出：** html2pdf.js（CDN 加载）→ `html2pdf.bundle.min.js`
+- **PDF 导出：** `html2pdf.bundle.min.js`（随仓库分发的本地文件，非 CDN）→ `doExportPdf()`；另有新窗口打印 `window._exportPdf()`
+- **Excel 导出：** `excel-export.js` + `exceljs@4.4.0`（cdn.jsdelivr.net 加载）→ `doExportExcel()`
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
-- **当前目录：** `c:\Users\chenz\Documents\GitHub\forward_kit`
-- **测试项目（同级）：** `forward-kit-e2e/` — Playwright E2E 测试，83 个测试覆盖全量功能
+- **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
+- **测试现状：** 仓库内**没有**测试用例，`package.json` 仅保留 `@playwright/test` 依赖。早期 CLAUDE.md 提到的同级 `forward-kit-e2e/` 工程已不在磁盘上
 
 ---
 
 ## 文件结构
 
 ```
-forward_kit/
-├── index.html                         # 首页（卡片导航，20 个入口）
+TRADE_doc/
+├── index.html                   10KB  # 首页工作台（统计 + AI 指令栏 + 工具网格 + 最近文档）
 │
-├── commercial-invoice.html      54KB  # ★ 商业发票 — 模板系统参考实现（最完整）
-├── trade-contract.html          49KB  # ★ 外贸合同 — 模板系统（自定义实现，与 common.js 不同）
+├── commercial-invoice.html      55KB  # ★ 商业发票 — 模板系统参考实现（最完整）
+├── trade-contract.html          50KB  # ★ 外贸合同 — 模板系统（自定义实现）
+├── bill-of-lading.html          53KB  # ★ 提单 — 模板系统（自定义 renderTmplBar/Modal）
 ├── commercial-quotation.html    42KB  # ★ 商业报价单 — 模板系统
 ├── commercial-packing-list.html 37KB  # ★ 详细装箱单 — 模板系统
 ├── packing-list.html            35KB  # ★ 装箱单 — 模板系统
 │
-├── bill-of-lading.html          53KB  # ◆ 提单 — 完全独立架构（无模板系统）
-├── shipper-letter-instruction.html 53KB # ◆ 发货人委托书
+├── shipper-letter-instruction.html 52KB # ◆ 发货人委托书 — 唯一的无模板系统文档页
 │
 ├── cost-estimation.html         41KB  #   ◇ 成本估算单
 ├── certificate-of-origin.html   23KB  #   ◇ 原产地证明
-├── proforma-invoice.html        24KB  #   ◇ 形式发票
+├── proforma-invoice.html        23KB  #   ◇ 形式发票
 ├── insurance-policy.html        21KB  #   ◇ 保险单
 ├── customs-declaration.html     21KB  #   ◇ 报关单
 ├── inspection-certificate.html  21KB  #   ◇ 检验证书
 ├── fumigation-certificate.html  19KB  #   ◇ 熏蒸证书
-├── beneficiary-certificate.html 18KB  #   ◇ 受益人证明
 ├── currency-converter.html      18KB  #   ◇ 汇率换算
+├── beneficiary-certificate.html 17KB  #   ◇ 受益人证明
 ├── invoice-number.html          17KB  #   ◇ 发票编号生成器
 ├── payment-calculator.html      17KB  #   ◇ 付款条款计算器
 ├── shipping-mark.html           17KB  #   ◇ 唛头生成器
 │
-├── common.js                    97KB  # ★ 共享逻辑（核心）
-├── common.css                   43KB  # ★ 共享样式
-├── excel-export.js              12KB  #   Excel 导出功能
-├── html2pdf.bundle.min.js      906KB  #   CDN PDF 生成库
+├── common.js                   109KB  # ★ 共享逻辑（1720 行）
+├── common.css                   53KB  # ★ 共享样式（1090 行，含深色主题 + 打印样式）
+├── excel-export.js              66KB  #   Excel 导出（1520 行，每种单证一个渲染器）
+├── html2pdf.bundle.min.js      906KB  #   PDF 生成库（本地文件）
 │
+├── llms.txt / llms-full.txt           #   供 LLM 抓取的项目说明
+├── robots.txt                         #   站点爬虫规则
 ├── sli-layout-proposal.html     13KB  #   设计稿（非产品页面）
-├── AGENTS.md                          #   本文件
-├── README.md                          #   项目文档
-│
-├── docs/superpowers/                   #   设计文档和实施计划
-└── memory/                             #   项目记忆文件
+├── AGENTS.md                          #   其他 AI 助手的项目约定（与 CLAUDE.md 内容相近）
+├── CLAUDE.md                          #   本文件
+├── README.md                          #   面向使用者的项目文档
+├── package.json / package-lock.json   #   仅含 @playwright/test 依赖，无构建脚本
+├── .gitignore
+├── docs/superpowers/                  #   specs/ 设计文档、plans/ 实施计划、sdd/ 任务报告
+├── docs/TRADE_doc_V2.0_产品升级与技术改造规划.md  # V2.0 改造规划
+└── node_modules/                      #   未跟踪（已加入 .gitignore，勿提交）
 ```
 
-**页面文件大小参考：** 模板系统页面 35-54KB，简单页面 17-24KB
+**页面文件大小参考：** 模板系统页面 35-55KB，简单页面 17-23KB
 
 ---
 
 ## 页面分类
 
-### ★ 模板系统页面（5 个）
+### ★ 模板系统页面（6 个）
 | 页面 | DT 值 | 特点 |
 |------|-------|------|
 | commercial-invoice | `commercial_invoice` | 参考实现，字段最全，**使用 common.js 共享函数** |
@@ -73,6 +82,7 @@ forward_kit/
 | commercial-packing-list | `commercial_packing_list` | 标准实现 |
 | packing-list | `packing_list` | 标准实现 |
 | trade-contract | `trade_contract` | **自定义实现** — 与 common.js 行为不同 |
+| bill-of-lading | `bill_of_lading` | **自定义实现** — 自带 `renderTmplBar()` / `renderTmplModal()`，`setupTmplEvents()` 是空函数，但字段判定走 common.js 的 `isFieldVisible` / `isFieldRequired` |
 
 **TC 与标准实现的关键差异：**
 - `doSaveTmplFromModal()` **不检查** `builtIn`，可以保存内置模板的字段
@@ -80,18 +90,34 @@ forward_kit/
 - 预览语言的 radio 使用内联样式而非 `.tmpl-preview-lang` 类
 - `autoCalc` 有独立的 TC 版本（`autoCalcTC()`）
 
-### ◆ 独立架构页面（2 个）
+> 历史说明：2026-07 之前 BL 无模板系统，早期文档将其归为「独立架构页面」。现已改造为模板页面，但实现是页面内自定义的。
+
+### ◆ 独立架构页面（1 个）
 | 页面 | 特点 |
 |------|------|
-| bill-of-lading | **无模板工具栏**，完全独立的渲染架构 |
-| shipper-letter-instruction | 复杂多 Tab 结构（海运/空运），数据对象深层嵌套 |
+| shipper-letter-instruction | 复杂多 Tab 结构（海运/空运），数据对象深层嵌套，**无模板系统** |
 
 ### ◇ 简单页面（12 个）
 这些页面 **没有模板系统**，结构简单：
-- 共用的 `init()` 模式：`applyTheme(); var s = loadDocData(DT); data = s ? s : getDefaultDoc(DT); renderAll();`
+- 共用的 `init()` 模式（含 AI 预填分支）：
+  ```javascript
+  function init() {
+    applyTheme(); injectPageFaq();
+    var s = loadDocData(DT);
+    var p = loadAiPrefill(DT);
+    if (p && !s) {
+      data = mergeAiFields(getDefaultDoc(DT), p.fields);
+      saveDocData(DT, data);
+      localStorage.removeItem(getUserId() + '_ai_prefill_' + DT);
+      showAiSuggestion(p.suggestion);
+    } else { data = s ? s : getDefaultDoc(DT); }
+    renderAll();
+  }
+  ```
+  （`injectPageFaq()` 的调用位置各页面不完全一致，`insurance-policy.html` 等放在 init 之后）
 - 部分页面有数据迁移：`cost-estimation.html`（`migrateData`）、`shipper-letter-instruction.html`（`_sliMigrateData`）
 - 表单直接显示所有字段，无 `isFld()` 条件判断
-- `UTILITY_TOOLS` = `['invoice_number', 'shipping_mark', 'currency_converter', 'payment_calculator']`
+- `UTILITY_TOOLS` = `['invoice_number', 'shipping_mark', 'currency_converter', 'payment_calculator']`（定义在 common.js 第 16 行）
 
 ---
 
@@ -127,12 +153,19 @@ var XXX_TMPL_SECTION_LABELS = {
 
 ### init() 函数模式
 
-**标准 init（简单页面）：**
+**标准 init（简单页面，含 AI 预填分支）：**
 ```javascript
 function init() {
   applyTheme();
+  injectPageFaq();
   var saved = loadDocData(DT);
-  data = saved ? saved : getDefaultDoc(DT);
+  var aiPrefill = loadAiPrefill(DT);              // 首页指令栏或 AI 生成器写入的预填数据
+  if (aiPrefill && !saved) {
+    data = mergeAiFields(getDefaultDoc(DT), aiPrefill.fields);
+    saveDocData(DT, data);
+    localStorage.removeItem(getUserId() + '_ai_prefill_' + DT);  // 一次性消费
+    showAiSuggestion(aiPrefill.suggestion);
+  } else { data = saved ? saved : getDefaultDoc(DT); }
   renderAll();
 }
 ```
@@ -141,13 +174,17 @@ function init() {
 ```javascript
 function init() {
   applyTheme();
-  ensureTmplData(DT, CI_DEFAULT_FIELDS);        // 1. 确保模板数据存在
-  migrateTmplData(DT, CI_DEFAULT_FIELDS);        // 2. 数据迁移（新字段补充）
-  injectSpaButton();                              // 3. SPA 推广按钮
-  injectBottomCta();                              // 4. 底部 CTA
-  injectPageFaq();                                // 5. FAQ
+  ensureTmplData(DT, CI_DEFAULT_FIELDS);          // 1. 确保模板数据存在
+  migrateTmplData(DT, CI_DEFAULT_FIELDS);         // 2. 数据迁移（新字段补充）
+  injectPageFaq();                                // 3. FAQ
   var saved = loadDocData(DT);
-  data = saved ? saved : getDefaultDoc(DT);
+  var aiPrefill = loadAiPrefill(DT);              // 4. AI 预填（仅在没有已存数据时生效）
+  if (aiPrefill && !saved) {
+    data = mergeAiFields(getDefaultDoc(DT), aiPrefill.fields);
+    saveDocData(DT, data);
+    localStorage.removeItem(getUserId() + '_ai_prefill_' + DT);
+    showAiSuggestion(aiPrefill.suggestion);
+  } else { data = saved ? saved : getDefaultDoc(DT); }
   renderAll();
   setupTmplEvents();                              // 6. 模板事件绑定
 }
@@ -185,19 +222,22 @@ function isFldR(key) { return isFieldRequired(DT, key, XXX_DEFAULT_FIELDS); }
 function show(enabled, html) { return enabled ? html : ''; }
 ```
 
-### renderAll() 渲染链
+### renderAll() 渲染链（定义在 common.js，所有页面共用同一份）
 ```javascript
 function renderAll() {
   renderTopBar();        // common.js - 顶部导航栏
   renderHeader();        // common.js - 页面标题
   renderTabs();          // common.js - 标签页（Edit/Preview/History）
-  if (typeof renderTmplBar === 'function') renderTmplBar();  // 模板工具栏（如存在）
+  injectBackButton();    // common.js - 返回主页按钮
+  if (typeof renderTmplBar === 'function') renderTmplBar();  // 模板工具栏（仅 6 个模板页面）
   renderForm();          // 页面内定义 - 表单内容
   renderPreview();       // 页面内定义 - 预览内容
   renderHistory();       // 页面内定义 - 历史记录
   renderClearModal();    // common.js - 清空确认弹窗
 }
 ```
+
+页面**不覆盖** `renderAll()`，只提供 `renderForm()` / `renderPreview()` / `renderHistory()` 三个函数（以及模板页面额外的 `renderTmplBar()` / `renderTmplModal()`）。
 
 ### 模板系统包装函数（4 个 wrapper 调用 common.js 共享函数）
 ```javascript
@@ -208,6 +248,8 @@ function setupTmplEvents()   { tmplSetupEvents(DT, XXX_DEFAULT_FIELDS, { fieldMe
 ```
 
 **参数化设计：** 每个页面只定义自己的常量（`XXX_DEFAULT_FIELDS`、`XXX_FIELD_META` 等），通过 wrapper 函数传入 common.js 共享函数。新增模板页面只需定义常量和 wrapper，无需复制 common.js 中的模板渲染逻辑。
+
+**例外：** `trade-contract.html` 与 `bill-of-lading.html` 的 `renderTmplBar()` / `renderTmplModal()` 是页面内自定义实现，不调用 common.js 的 wrapper；BL 的 `setupTmplEvents()` 是空函数。改模板系统时这两个页面需要单独看。
 
 ---
 
@@ -266,25 +308,34 @@ function setupTmplEvents()   { tmplSetupEvents(DT, XXX_DEFAULT_FIELDS, { fieldMe
 
   <script src="common.js"></script>
   <script src="excel-export.js"></script>
+  <script src="html2pdf.bundle.min.js"></script>
   <script>
     // 页面专用逻辑
   </script>
-  <!-- GoatCounter -->
-  <script data-goatcounter="..." async src="//gc.zgo.at/count.js"></script>
+  <!-- GoatCounter --><!-- 埋点脚本已移除，仅保留占位注释 -->
 </body>
 ```
+
+> `index.html` 是唯一不遵循上述骨架的页面：它用 `.global-nav` + `.container` + `.hero`，自己实现 `render()`，且不引入 `excel-export.js`。
+> 全部 20 个页面底部只保留 `<!-- GoatCounter -->` 注释，**实际埋点脚本已不存在**（随 2026-07-12 `29cc46a` 域名下线一并删除）；新域名上线后需要重新接回。
 
 ### 关键 DOM 节点
 | ID/类 | 用途 | 存在 |
 |-------|------|------|
-| `.top-bar` | 顶部导航栏 | 所有页面 |
-| `.doc-page` | 页面主容器（**不是 `.container`**） | 所有文档页面 |
+| `.top-bar` | 文档页顶部导航栏 | 所有 19 个文档页面 |
+| `.global-nav` | 首页顶部导航（`TRADE_OS v1.0` 标识） | 仅 `index.html` |
+| `.doc-page` / `.doc-page-content` | 文档页面主容器（**不是 `.container`**） | 所有文档页面 |
+| `.container` | 首页主容器 | 仅 `index.html` |
 | `.hero` | 首页主区域 | 仅 `index.html` |
-| `#features` | 首页功能卡片 | 仅 `index.html` |
+| `.ai-bar` / `#ai-input` / `#ai-hint` | 首页 AI 指令栏 | 仅 `index.html` |
+| `.stats-row` / `.stat-card` | 首页统计卡片 | 仅 `index.html` |
+| `.tools-grid` / `.tool-card` | 首页工具卡片网格 | 仅 `index.html` |
+| `.mid-row` / `.panel` / `.doc-row` | 首页最近文档与快速操作 | 仅 `index.html` |
 | `#form-container` | 表单容器 | 所有文档页面（Edit tab 可见） |
 | `#preview-container` | 预览容器 | 所有文档页面（Preview tab 可见） |
-| `#tmpl-bar` / `.tmpl-bar` | 模板工具栏 | 仅模板页面 |
-| `#tmpl-selector` | 模板下拉选择器 | 仅模板页面 |
+| `#tmpl-bar` / `.tmpl-bar` | 模板工具栏 | 仅 6 个模板页面 |
+| `#tmpl-selector` | 模板下拉选择器 | 仅 6 个模板页面 |
+| `#btn-excel` / `#btn-excel-preview` | Excel 导出按钮 | 所有文档页面 |
 | `#clear-modal` | 清空确认弹窗（自定义 HTML modal） | 所有文档页面 |
 | `#tmpl-modal` | 字段配置弹窗 | 仅模板页面 |
 | `#panel-edit` | Edit tab 面板 | 所有文档页面 |
@@ -328,10 +379,14 @@ function userKey(key) { return getUserId() + '_' + key; }
 
 // localStorage 中的 key
 userKey('doc_data_' + DT)         // 当前表单数据
-userKey('doc_snapshots_' + DT)    // 导出历史快照（最多 50 条）
+userKey('doc_snapshots_' + DT)    // 导出历史快照（最多 50 条，见 saveSnapshots 的 slice(0,50)）
 userKey(DT + '_templates_v1')     // 模板配置数据
+userKey('ai_prefill_' + DT)       // AI 预填数据，页面 init 一次性消费后删除
 'app_lang'                        // 语言设置（不带前缀）
+'app_geo_lang'                    // IP 地理探测语言（不带前缀）
 'app_theme'                       // 主题设置（不带前缀）
+'ai_config'                       // AI 配置（不带前缀，含 apiKey）
+'invoice_gen_user_id'             // 用户标识（不带前缀，getUserId 首次调用时生成）
 ```
 
 ---
@@ -454,6 +509,40 @@ function renderPreview() {
 
 ---
 
+## 导出与周边能力
+
+### PDF 导出（两条路径）
+| 函数 | 位置 | 用途 |
+|------|------|------|
+| `doExportPdf(dt, data, previewElId)` | common.js:852 | **「导出PDF」按钮**走这里：html2pdf 测量高度 → 计算缩放比 → 单页输出，成功后 `addSnapshot()` 写入历史快照 |
+| `window._exportPdf()` | common.js:901 | **「打印」按钮**走这里：新窗口只写入预览 HTML 再 `print()`，避开主页面打印预览慢的问题；**不产生快照** |
+| `printDoc(dt)` | common.js:1573 | 切到 Preview Tab 后调用 `window.print()`；目前没有页面调用，属预留能力 |
+
+`html2pdf.bundle.min.js` 是**本地文件**，不是 CDN，页面通过 `<script src="html2pdf.bundle.min.js">` 引入。
+
+### Excel 导出
+- `excel-export.js` 导出 `doExportExcel(dt, data)`（第 1417 行），内部 `switch(dt)` 分派到 19 个 `_renderXxx(wb, data)` 渲染器（商业发票、报价单、装箱单、合同、提单、成本估算、SLI 等各一份）
+- 依赖 `exceljs@4.4.0`（`cdn.jsdelivr.net` 动态加载，`ensureExcelJs()` 兜底），离线时降级提示
+- 每个单证页面有 `#btn-excel` 和 `#btn-excel-preview` 两个按钮，均绑定 `doExportExcel(DT, data)`
+- 新增单证页面时，必须同时补一个 `_renderXxx` 和 `switch` 分支，否则导出落到 `default` 的兜底逻辑
+
+### 备份 / 恢复（已定义，未接入 UI）
+- `backupTRADE_docData()`（common.js:1450）：把整个 localStorage 导出为 `tradekit_backup_YYYY-MM-DD.json`
+- `restoreTRADE_docData(file)`（common.js:1472）：确认后 `localStorage.clear()` 再全量写入，最后 `location.reload()`
+- ⚠ 两个函数**没有任何页面调用**，属于预留能力；要启用需自行在页面加按钮和 `<input type="file">`
+
+### 首页工作台（index.html）
+- `getDashboardStats()`（common.js:1504）：统计文档数、本月生成数、模板数、本月导出数
+- `DOC_CARDS`（common.js:148）：19 张工具卡片数据，分三组渲染（单证生成 / 实用工具 / 物流与认证）
+- AI 指令栏：`handleAiCommand(input)` → `matchKeywordRoute()` 按关键词（中英文）跳转到对应单证页面
+- ⚠ 未完成功能：`handleAiCommand()` 在配置了 `ai_config.apiKey` 时会调用 `handleAiGenerate()`，**该函数在 main 分支尚未定义**，触发会抛错
+
+### AI 预填
+- 写入方：向 `localStorage` 写 `userKey('ai_prefill_' + dt)`，格式 `{ fields: {...}, suggestion: '...' }`
+- 消费方：页面 `init()` 中的 `loadAiPrefill(DT)` + `mergeAiFields(defaults, fields)` + `showAiSuggestion(msg)`，**仅在没有已存表单数据时生效，且消费后立即删除**
+
+---
+
 ## 模板数据模型
 
 ```javascript
@@ -568,7 +657,7 @@ function esc(str) {
 
 ### 模型信息
 - 主模型：GLM-4.1V-Thinking-Flash（智谱）
-- API Key 在 `"/d/Michael AI/.Codex/settings.local.json"`
+- API Key 在 `"/d/Michael AI/.claude/settings.local.json"`
 - 脚本在 `"/d/Michael AI/scripts/"`
 
 ---
@@ -586,33 +675,37 @@ function esc(str) {
 - 在已有页面中新增功能时，通过条件判断来控制渲染
 - 回退时只需删除新增代码，原有功能完全不受影响
 
+### 变更流程（必须遵守）
+**所有代码修改必须按以下顺序进行，不得跳过任何一步：**
+1. **分析问题原因** — 定位根因（Root Cause），而非表面现象
+2. **给出解决方案** — 提出具体的代码修改方案
+3. **评估方案风险** — 分析影响范围、回归风险、回退难度
+4. **等待用户确认后实施** — 未经用户明确同意，不得实施修改
+5. **实施后更新本文件** — 如有必要，更新 CLAUDE.md 反映新的项目知识
+
 ### 修改检查清单
 1. **了解该页面属于哪个类别**（模板系统 / 独立架构 / 简单页面）
-2. **检查 `init()` 模式** — 确保修改与初始化流程一致
+2. **检查 `init()` 模式** — 确保修改与初始化流程一致（含 AI 预填分支）
 3. **检查变量名** — `data` 字段名、`onchange` 函数名、模板 field key 三者是一一映射的
-4. **如果修改模板系统** — 确认 TC 是否需要同步更新（TC 有自己的实现）
-5. **如果新增页面** — 同步更新 `forward-kit-e2e/tests/helpers/page-utils.js` 中的 `PAGES` 数组
-6. **修改后运行测试：**
+4. **如果修改模板系统** — 确认 TC 和 BL 是否需要同步更新（这两个页面有自己的实现）
+5. **如果新增页面** — 同步更新：`common.js` 的 `DOCUMENT_TYPES` / `DOC_META` / `PDF_PREFIX` / `DOC_CARDS`、`index.html` 的 `TOOL_ICONS`、`excel-export.js` 的 `_renderXxx` + `switch` 分支
+6. **修改后自检** — 仓库暂无自动化测试，至少要做：
    ```bash
-   cd "C:\Users\chenz\Documents\GitHub\forward-kit-e2e"
-   npx playwright test
+   # 1. 语法检查（所有页面内联脚本 + 共享脚本）
+   node --check common.js && node --check excel-export.js
+   # 2. 本地起服务，逐个页面打开浏览器控制台确认无报错
+   python -m http.server 8000
    ```
 
 ---
 
-## 与测试项目的关系
+## 测试现状
 
-`forward-kit-e2e/` 是同级目录的 Playwright E2E 测试项目，包含 **83 个测试**，覆盖：
+**仓库当前没有测试用例。** `package.json` 只保留了 `@playwright/test` 依赖，没有 `playwright.config.*`，也没有 `*.spec.js`。
 
-| 测试文件 | 覆盖范围 |
-|---------|---------|
-| `00-all-pages.spec.js` | 20 个页面加载无 JS 错误 + 容器存在性 |
-| `01-template-system.spec.js` | 5 个模板页面的模板系统全功能 |
-| `02-form-operations.spec.js` | 字段填写/商品行/autoCalc/清空 |
-| `03-localStorage.spec.js` | 表单/模板选择持久化 + 数据结构 |
-| `04-ui-features.spec.js` | 语言/主题/Tab 切换 |
+早期（2026-07）存在同级目录 `forward-kit-e2e/`，含 83 个 Playwright 用例（页面加载、模板系统、表单操作、localStorage、UI 功能）。该工程现不在磁盘上，相关文档见 [docs/superpowers/specs/2026-07-03-playwright-e2e-test-design.md](docs/superpowers/specs/2026-07-03-playwright-e2e-test-design.md) 和 [docs/superpowers/plans/2026-07-03-playwright-e2e-implementation.md](docs/superpowers/plans/2026-07-03-playwright-e2e-implementation.md)，可据此重建。
 
-**每次代码变更后运行测试**，83 个测试约 2 分钟完成。
+**在没有回归测试的情况下改动共享逻辑（common.js / excel-export.js），必须手动过一遍受影响的页面。**
 
 ---
 
@@ -630,24 +723,28 @@ function esc(str) {
 ### 3. 内置模板字段保存保护
 `tmplSaveFromModal()` 在 common.js 中跳过 `builtIn: true` 模板的字段保存。这是设计行为，**不是 bug**。
 
-### 4. BL 和 TC 是特例
-- BL：完全无模板系统，独立架构
+### 4. TC 和 BL 是特例
 - TC：模板系统但行为与 common.js 不同（无 builtIn 保护、无自动弹窗）
-- 对常见模板系统的修改，需要额外测试 TC 是否受影响
+- BL：有模板系统，但工具栏/弹窗是页面内自定义实现，`setupTmplEvents()` 为空函数
+- 对常见模板系统的修改，需要额外验证 TC 和 BL 是否受影响
 
 ### 5. 不同页面的 init() 顺序不同
-- 简单页面：`applyTheme()` → `loadDocData()` → `renderAll()`
-- CI：`applyTheme()` → `ensureTmplData()` → `migrateTmplData()` → `inject*()` → `loadDocData()` → `renderAll()` → `setupTmplEvents()`
+- 简单页面：`applyTheme()` → `injectPageFaq()` → `loadDocData()` → AI 预填判断 → `renderAll()`
+- CI：`applyTheme()` → `ensureTmplData()` → `migrateTmplData()` → `injectPageFaq()` → `loadDocData()` → AI 预填判断 → `renderAll()` → `setupTmplEvents()`
 - PL/CPL：用 `try/catch` 包裹，有错误回退
 
 ---
 
-## 项目记忆
+## 文档索引
 
-- [project-patterns.md](memory/project-patterns.md) — 模板系统实现模式、autoCalc、样式标准
-- [edit-tool-workarounds.md](memory/edit-tool-workarounds.md) — Edit 工具 UTF-8 处理注意事项
-- [project-experience.md](memory/project-experience.md) — 开发经验教训
-- [code-review-optimization-lessons.md](memory/code-review-optimization-lessons.md) — 代码审查与优化经验
+仓库内**没有** `memory/` 目录（早期版本引用过，已不存在）。项目知识分散在以下位置：
+
+- [README.md](README.md) — 面向使用者的功能与运行说明
+- [docs/superpowers/specs/](docs/superpowers/specs/) — 设计文档（装箱单模板升级、TC 预览优化、BL 重新设计、E2E 测试设计、Trade OS 改版、Excel 导出）
+- [docs/superpowers/plans/](docs/superpowers/plans/) — 对应的实施计划
+- [docs/superpowers/sdd/](docs/superpowers/sdd/) — 子任务执行报告
+- [docs/TRADE_doc_V2.0_产品升级与技术改造规划.md](docs/TRADE_doc_V2.0_产品升级与技术改造规划.md) — V2.0 改造规划（本地 + 云端双模式、AI 深度集成、技术架构）
+- [AGENTS.md](AGENTS.md) — 其他 AI 助手的项目约定，内容与 CLAUDE.md 相近但可能滞后，**以 CLAUDE.md 为准**
 
 ---
 
@@ -660,3 +757,19 @@ function esc(str) {
 | 2026-06-23 | 排版采用方案 A（智能自动布局），不引入布局模板选择 |
 | 2026-06-23 | 功能在 `feature/field-template` 分支开发 |
 | 2026-07-03 | 建立 `forward-kit-e2e/` E2E 测试项目，83 测试全量回归 |
+| 2026-07-12 | 打印导出改用 `_exportPdf`（新窗口打印），解决 40s 打印延迟 |
+| 2026-07-12 | 修复打印取消后对话框重新弹出的竞态问题（删除 300ms 后备定时器） |
+| 2026-07-12 | 打印默认方向从横版改为竖版，添加 CSS 溢出保护 |
+| 2026-07-12 | 在 tab-bar 左侧添加「返回主页」按钮（后改为 action-bar-left 位置） |
+| 2026-07-12 | 确认变更流程：分析→方案→评估→确认→实施→更新文档 |
+| 2026-07-12 | 修复 PDF 导出顶部留白：_exportPdf padding 8mm→5mm；doExportPdf 临时重置 padding + jspdf margin 归零 |
+| 2026-07-12 | 添加打印 CSS 保护：thead header-group、tr break-inside:avoid |
+| 2026-07-12 | 为 CQ 商品表添加 colgroup 固定列宽、page-break-inside |
+| 2026-07-12 | doExportPdf 自动缩放内容至一页：测量高度→计算缩放比→动态字号缩小→html2pdf 单页导出 |
+| 2026-07-21 | 全站 Excel 导出：excel-export.js + exceljs@4.4.0，19 个页面各配 `_renderXxx` 渲染器 |
+| 2026-11-25 | README 与 CLAUDE.md 按实际代码校准（纯静态、19 页面 = 15 单证 + 4 工具、BL 已有模板系统、无测试工程） |
+| 2026-11-25 | 确认旧域名 `tradekit.treedeep.cn` 已随 `29cc46a` 下线：页面仅剩 `<!-- GoatCounter -->` 占位注释，canonical/hreflang/og:url 全部移除，域名已无法访问；README 中遗留的地址已删除 |
+| 2026-11-25 | `node_modules/` 从 git 索引中移除（此前 186 个文件被跟踪），`.gitignore` 已覆盖 |
+| 2026-11-25 | 清除开发残留：`test-excel-option-b.html`、`test-print-diagnostic.html`、`test-print-profile.js`、`test-print-profile-2.js`、`co-preview.png`；`.gitignore` 增加 `/test-*` |
+
+Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc
