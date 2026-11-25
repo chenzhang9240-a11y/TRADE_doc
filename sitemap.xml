@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TODO: 旧域名 tradekit.treedeep.cn 已于 2026-07 下线，本文件内所有 <loc> 与 hreflang href 均为旧地址。
+  新域名确定后，需全量替换域名（共 20 个 <url> 条目），并在 robots.txt 中恢复 Sitemap 行。
+  站点尚未部署，本文件当前不会被任何搜索引擎读取。
+-->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 

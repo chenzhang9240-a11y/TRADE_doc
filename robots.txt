@@ -1,13 +1,12 @@
-# TradeKit robots.txt
-# http://tradekit.treedeep.cn/robots.txt
+# TRADE_doc robots.txt
+# 站点当前未部署：旧域名 tradekit.treedeep.cn 已于 2026-07 下线，新域名待定。
+# 新域名确定后，取消下一行注释并替换为实际域名，同时更新 sitemap.xml 内的全部 URL。
+# Sitemap: https://<new-domain>/sitemap.xml
 
 User-agent: *
 Allow: /
 
-# Sitemap
-Sitemap: http://tradekit.treedeep.cn/sitemap.xml
-
-# AI Crawlers
+# AI crawlers
 User-agent: GPTBot
 Allow: /
 

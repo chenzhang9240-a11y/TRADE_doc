@@ -1,78 +1,104 @@
-# TradeKit
+# TRADE_doc
 
-> TradeKit is a free, open-source trade document generator for international trade. It supports 19 types of trade documents with bilingual (Chinese/English) support and one-click A4 landscape PDF export. All data is stored locally in the browser and never uploaded.
+> TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸易单证 + 4 个实用工具），中英双语，支持 PDF 与 Excel 导出。纯静态页面，无后端、无构建步骤，所有数据只保存在使用者自己的浏览器里。
 
-- **Website**: http://tradekit.treedeep.cn/
-- **Home Page**: http://tradekit.treedeep.cn/index.html
-- **License**: Open Source
-- **Price**: Free
-- **Tech Stack**: Vanilla HTML/CSS/JavaScript, html2pdf.js (CDN)
-- **Data Storage**: localStorage (browser-only, no server)
-- **Languages**: Chinese (zh-CN), English (en-US)
+- **Repository**: https://github.com/chenzhang9240-a11y/TRADE_doc
+- **License**: MIT
+- **Price**: Free，无需注册
+- **Tech Stack**: 原生 HTML / CSS / JavaScript；`html2pdf.bundle.min.js`（随仓库分发）+ `exceljs@4.4.0`（cdn.jsdelivr.net）
+- **Data Storage**: 浏览器 localStorage，不上传服务器
+- **Languages**: 中文（zh）、English（en）
+- **Deployment**: 纯静态站点，把仓库根目录整体托管即可
+- **Site Status**: 旧域名 `tradekit.treedeep.cn` 已于 2026-07 下线，新域名待定。以下链接均为仓库内相对路径
 
 ## Supported Documents
 
-### Document Generators
-| Document | Chinese | URL |
-|----------|---------|-----|
-| Commercial Invoice | 商业发票 | http://tradekit.treedeep.cn/commercial-invoice.html |
-| Packing List | 装箱单 | http://tradekit.treedeep.cn/packing-list.html |
-| Proforma Invoice | 形式发票 | http://tradekit.treedeep.cn/proforma-invoice.html |
-| Commercial Quotation | 商业报价单 | http://tradekit.treedeep.cn/commercial-quotation.html |
-| Trade Contract | 外贸合同 | http://tradekit.treedeep.cn/trade-contract.html |
-| Cost Estimation | 成本估算单 | http://tradekit.treedeep.cn/cost-estimation.html |
-| Certificate of Origin | 原产地证明 | http://tradekit.treedeep.cn/certificate-of-origin.html |
+### 单证生成 / Document Generators
 
-### Logistics & Certification
-| Document | Chinese | URL |
-|----------|---------|-----|
-| Bill of Lading | 提单 | http://tradekit.treedeep.cn/bill-of-lading.html |
-| Insurance Policy | 保险单 | http://tradekit.treedeep.cn/insurance-policy.html |
-| Customs Declaration | 报关单 | http://tradekit.treedeep.cn/customs-declaration.html |
-| Inspection Certificate | 检验证书 | http://tradekit.treedeep.cn/inspection-certificate.html |
-| Fumigation Certificate | 熏蒸证书 | http://tradekit.treedeep.cn/fumigation-certificate.html |
-| Beneficiary Certificate | 受益人证明 | http://tradekit.treedeep.cn/beneficiary-certificate.html |
-| Shipper's Letter of Instruction | 发货人委托书 | http://tradekit.treedeep.cn/shipper-letter-instruction.html |
-| Commercial Packing List | 详细装箱单 | http://tradekit.treedeep.cn/commercial-packing-list.html |
+| Document | 中文 | Page |
+|----------|------|------|
+| Commercial Invoice | 商业发票 | `commercial-invoice.html` |
+| Packing List | 装箱单 | `packing-list.html` |
+| Commercial Packing List | 详细装箱单 | `commercial-packing-list.html` |
+| Proforma Invoice | 形式发票 | `proforma-invoice.html` |
+| Commercial Quotation | 商业报价单 | `commercial-quotation.html` |
+| Trade Contract | 外贸合同 | `trade-contract.html` |
+| Cost Estimation | 成本估算单 | `cost-estimation.html` |
 
-### Utility Tools
-| Tool | Chinese | URL |
-|------|---------|-----|
-| Currency Converter | 汇率换算 | http://tradekit.treedeep.cn/currency-converter.html |
-| Invoice Number Generator | 发票编号生成器 | http://tradekit.treedeep.cn/invoice-number.html |
-| Shipping Mark Generator | 唛头生成器 | http://tradekit.treedeep.cn/shipping-mark.html |
-| Payment Terms Calculator | 付款条款计算器 | http://tradekit.treedeep.cn/payment-calculator.html |
+### 物流与认证 / Logistics & Certification
+
+| Document | 中文 | Page |
+|----------|------|------|
+| Bill of Lading | 提单 | `bill-of-lading.html` |
+| Certificate of Origin | 原产地证明 | `certificate-of-origin.html` |
+| Insurance Policy | 保险单 | `insurance-policy.html` |
+| Customs Declaration | 报关单 | `customs-declaration.html` |
+| Inspection Certificate | 检验证书 | `inspection-certificate.html` |
+| Fumigation Certificate | 熏蒸证书 | `fumigation-certificate.html` |
+| Beneficiary Certificate | 受益人证明 | `beneficiary-certificate.html` |
+| Shipper's Letter of Instruction | 发货人委托书 | `shipper-letter-instruction.html` |
+
+### 实用工具 / Utility Tools
+
+| Tool | 中文 | Page |
+|------|------|------|
+| Currency Converter | 汇率换算 | `currency-converter.html` |
+| Invoice Number Generator | 发票编号生成器 | `invoice-number.html` |
+| Shipping Mark Generator | 唛头生成器 | `shipping-mark.html` |
+| Payment Terms Calculator | 付款条款计算器 | `payment-calculator.html` |
 
 ## Key Features
-- **19 Trade Documents**: Cover all major international trade document types
-- **Bilingual Support**: Chinese and English side-by-side display
-- **A4 PDF Export**: One-click landscape PDF export via html2pdf.js
-- **Local Data**: All data stored in browser localStorage, never uploaded
-- **No Signup Required**: Open and use immediately
-- **Dark Mode**: Built-in light/dark theme toggle
-- **History/Snapshots**: Auto-save document snapshots on PDF export
-- **Auto Calculation**: Automatic totals, weights, and values
+
+- **19 个页面**：15 种贸易单证 + 4 个实用工具
+- **模板系统**：6 个单证页面支持多模板、逐字段显隐与"必填"锁定（商业发票、报价单、两份装箱单、外贸合同、提单）
+- **中英双语**：界面可切换，单证预览中英对照
+- **PDF 导出**：html2pdf 生成 A4 竖版单页 PDF；另有"打印"走新窗口纯预览打印
+- **Excel 导出**：19 个页面均可导出 `.xlsx`（exceljs 渲染）
+- **历史快照**：每次点「导出PDF」在该单证下生成一条快照，最多保留 50 条
+- **自动计算**：金额、件数、净重/毛重、CBM 随输入自动汇总
+- **首页工作台**：本月统计、最近打开的文档、中英文关键词指令栏
+- **深色模式**：内置浅色 / 深色主题切换
+- **数据本地**：不注册、不上传，数据存于浏览器 localStorage
+
+## Data & Privacy
+
+- 所有数据写入 localStorage，键名带用户前缀（形如 `user_xxx_doc_data_commercial_invoice`）
+- 无账号体系，无服务端，无第三方数据回传
+- 清理浏览器数据会清除全部文档；仓库内预留了 `backupTRADE_docData()` / `restoreTRADE_docData()`，但尚未接入界面
 
 ## Use Cases
-- Export/import companies generating trade documents
-- Freight forwarders preparing shipping documentation
-- Manufacturers providing quotations and invoices to foreign buyers
-- Trading companies managing contracts and certificates
-- Students learning international trade documentation
+
+- 外贸企业制作报关、结汇所需单证
+- 货代准备提单、装箱单、委托书
+- 工厂向海外客户报价、开形式发票
+- 贸易公司管理合同与各类证明
+- 国际贸易学习者了解单证格式
 
 ## Common Questions
 
-- **Q: Is TradeKit free? / TradeKit 免费吗？**
-  A: Yes, completely free and open source. No signup or login required. / 是的，完全免费开源，无需注册或登录。
+- **Q: Is TRADE_doc free? / TRADE_doc 免费吗？**
+  A: Yes, free and open source under MIT. No signup or login. / 免费开源（MIT），无需注册或登录。
 
 - **Q: Where is my data stored? / 数据存储在哪里？**
-  A: All data is stored locally in your browser's localStorage. Nothing is uploaded to any server. / 所有数据存储在浏览器 localStorage 中，不会上传到任何服务器。
+  A: Locally in the browser's localStorage. Nothing is sent to any server. / 只存在浏览器 localStorage 中，不会上传任何服务器。
 
 - **Q: What documents can I generate? / 能生成哪些单证？**
-  A: 19 types including Commercial Invoice, Packing List, Bill of Lading, Trade Contract, Certificate of Origin, Insurance Policy, Customs Declaration, Inspection Certificate, Fumigation Certificate, and more. / 19 种单证，包括商业发票、装箱单、提单、合同、原产地证明、保险单、报关单、检验证书、熏蒸证书等。
+  A: 15 trade documents plus 4 utility tools — 19 pages in total. See the tables above. / 15 种单证 + 4 个实用工具，共 19 个页面，见上方表格。
 
 - **Q: What languages are supported? / 支持哪些语言？**
-  A: Bilingual Chinese (zh-CN) and English (en-US) with side-by-side display on document previews. / 中英双语（简体中文和英语），预览页面中英对照显示。
+  A: Chinese and English. The UI switches instantly and document previews can show both languages. / 中英文，界面可切换，预览可中英对照。
 
-- **Q: What format is the exported PDF? / 导出的PDF是什么格式？**
-  A: A4 landscape format with professional trade document layout, suitable for printing and electronic transmission. / A4横版格式，专业商业单证排版，适合打印和电子传输。
+- **Q: What format is the exported PDF? / 导出的 PDF 是什么格式？**
+  A: A4 portrait, auto-scaled to fit one page, generated by html2pdf.js. / A4 竖版，自动缩放至一页，由 html2pdf.js 生成。
+
+- **Q: Can I export to Excel? / 能导出 Excel 吗？**
+  A: Yes — every document page has "Export Excel" producing a formatted .xlsx via exceljs. / 可以，每个单证页面都有「导出Excel」，用 exceljs 生成格式化 .xlsx。
+
+- **Q: Do I need to install or build anything? / 需要安装或构建吗？**
+  A: No build step. Open `index.html` directly, or serve the folder with any static server. / 无需构建，直接打开 `index.html`，或用任意静态服务器托管。
+
+## Files for LLMs
+
+- `llms.txt` — this file, concise index
+- `llms-full.txt` — complete reference: architecture, field-level document details, storage model, extension guide, FAQs
+- `AGENTS.md` / `CLAUDE.md` — coding conventions for AI assistants working on this repository

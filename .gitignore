@@ -1,14 +1,12 @@
 /.idea/
 
-# Test files
-test-print-*
-
 # Development artifacts
 .superpowers/
+/test-*
 
 # OS files
 .DS_Store
 Thumbs.db
 
-# Node modules (if any)
+# Node modules
 node_modules/
