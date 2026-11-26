@@ -549,11 +549,15 @@ function renderPreview() {
 | `injectPdfExtras()` | 在 `#panel-preview .action-bar-right` 注入「图片版 PDF」按钮（幂等）；由 `renderAll()` 调用，19 个页面都不用改 HTML |
 
 - 矢量 PDF = 浏览器打印：用户在打印对话框选「另存为 PDF」。文字可选中/可搜索，A4 正常分页。
+- **页边距分两半保证**（2026-11 修正）：
+  - **左右** → `.print-doc{padding:0 13mm}`。原因：`Microsoft Print to PDF` 这类系统虚拟打印机**忽略 CSS `@page` 的 margin**，实测导出的 PDF 左右留白 0mm、内容顶到纸张边缘；padding 是布局，任何驱动都照做，且横向 padding 对每一页都生效。
+  - **上下** → `@page{margin:12mm 0}`。元素 padding 只作用于第一页/最后一页，撑不出每页留白，所以纵向必须交给 @page。
 - **页码由浏览器提供**：Chrome 的打印对话框勾选「页眉和页脚」才有页码（CSS `@page` 的 margin box 计数器 Chrome 不支持，别去试）。
-- 打印文档的页脚用 `position: fixed`：Chrome 打印时固定元素**每页重复**，且不参与分页 → 不会出现「最后一页只有页脚」的孤页。
+- 页脚：屏幕上走正常文档流（固定定位会压住最后一行），`@media print` 里改成 `position:fixed` —— Chrome 打印会逐页重复 fixed 元素且不占分页，既不压正文也不产生「只有页脚的孤页」。
 - 相关开关：`setPdfMode('raster'|'vector')`、`setPdfAutoprint(false)`（改成先预览、用户自己 Ctrl+P）；对应 `localStorage.pdf_mode` / `pdf_autoprint`。
 - ⚠ **打印内容必须传 `outerHTML`**：`doExportPdf` 收到的 `previewElId` 往往是 `preview-content`（`.invoice-preview` 元素本身），取 `innerHTML` 会把外层类名丢掉，打印窗口整页无样式。
 - ⚠ 打印 CSS 已针对 `.print-doc table.items` 覆盖了屏幕用的 `word-break: break-word` 和 10px padding，否则窄列会把 `Carton` 切成 `Carto/n`。
+- ⚠ **系统虚拟打印机（Microsoft Print to PDF / 各类 PDF 打印机驱动）**：除了丢页边距，它还会把整个页面转成描边路径 —— 实测 PDF 里 `Tf/Tj` 计数为 0、字体表为空，文字完全不可搜索。提示条已明确引导用户选「另存为 PDF」并说明这个坑。
 
 `html2pdf.bundle.min.js` 是**本地文件**，不是 CDN，页面通过 `<script src="html2pdf.bundle.min.js">` 引入（只有位图路径和降级才用）。
 
@@ -845,6 +849,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 | 2026-11-26 | 实测报告：[docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md)（含 P1/P2 清单与三阶段路线图） |
 | 2026-11-26 | **合计全自动化**：移除所有"手动填写合计"输入（CI 三连、PL/CPL 四连、PI 三项、TC 总金额、SLI 海运/空运合计），统一用 `totalsSummaryHtml()` 渲染只读合计块；CI 合计改为 总件数/总数量/总重量/总货值（模板键 `totals.qty` 取代 `totals.subtotal`，删除 `totals.manualOverride`）；Excel 导出的合计也改为按明细累加 |
 | 2026-11-26 | **阶段 B0 建立回归网**：66 个 Playwright 用例（冒烟 40 / 模板 12 / 合计 10 / 导出 8），`npx playwright test` 55 秒跑完。先有网再动共享层 |
+| 2026-11-26 | **修复导出 PDF 左右无页边距**：用户用 Microsoft Print to PDF 时 CSS `@page` margin 被驱动忽略（实测内容顶到纸张边缘、左右 0mm，且整页被转成描边路径、文字不可搜索）。改为左右留白由 `.print-doc{padding:0 13mm}` 提供（任何驱动都生效），上下留白交给 `@page`；页脚屏幕上走正常流、打印时 `position:fixed`；提示条明确劝阻系统虚拟打印机 |
 | 2026-11-26 | **阶段 B1 导出管线 v2**：默认改走矢量打印（`buildPrintDocument()` + `exportPdfVector()`），位图 html2pdf 降级为预览页的「图片版 PDF」按钮（由 `injectPdfExtras()` 注入，19 页未改 HTML）。实测：CI/PL/BL 各 1 页且页脚齐全，40 行明细跨 3 页时表头每页重复；同一张发票矢量 166KB vs 位图 392KB |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

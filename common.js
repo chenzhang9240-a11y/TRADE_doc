@@ -987,11 +987,11 @@ function buildPrintDocument(dt, data, contentHtml) {
   var baseHref = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
 
   var hint = isZh
-    ? '在打印对话框里把「目标打印机」选为「另存为 PDF」再保存，得到的就是矢量 PDF（文字可选中、可搜索）。'
-    : 'Pick "Save as PDF" as the printer, then save — you get a vector PDF with selectable, searchable text.';
+    ? '目标打印机请选「另存为 PDF」再保存，得到的就是矢量 PDF（文字可选中、可搜索）。'
+    : 'Pick "Save as PDF" as the destination, then save — you get a vector PDF with selectable, searchable text.';
   var hintNote = isZh
-    ? '分页与页码由浏览器提供：若 PDF 需要页码，请在打印对话框勾选「页眉和页脚」。'
-    : 'Pagination is handled by the browser: enable "Headers and footers" to get page numbers.';
+    ? '别用「Microsoft Print to PDF」这类系统虚拟打印机：它会把整页压成图形，文字不可搜索、页边距也可能丢失。页码需在打印对话框勾选「页眉和页脚」。'
+    : 'Avoid system virtual printers such as "Microsoft Print to PDF": they flatten the page into shapes (no selectable text) and may drop page margins. Enable "Headers and footers" for page numbers.';
 
   // 自动打印开关：setPdfAutoprint(false) 后弹出的是可检查的预览窗口，用户自己 Ctrl+P
   var autoPrint = true;
@@ -1016,10 +1016,16 @@ function buildPrintDocument(dt, data, contentHtml) {
     + '.print-hint{position:sticky;top:0;z-index:99;background:#4a0e4e;color:#fff;font-size:12.5px;line-height:1.55;padding:10px 16px;}'
     + '.print-hint b{display:block;font-weight:700;}'
     + '.print-hint span{opacity:.85;}'
-    + '.print-doc{padding:0 4mm 6mm;}'
-    + '.doc-print-footer{position:fixed;left:0;right:0;bottom:0;margin:0;padding:2mm 4mm 0;border-top:1px solid #bbb;'
-    + 'font-size:8.5pt;color:#555;background:#fff;display:flex;justify-content:space-between;gap:12px;}'
-    + '@page{size:A4 portrait;margin:10mm 9mm 13mm;}'
+    // 页边距分两半来保证：
+    //   左右 → 放在 .print-doc 的 padding 里。Microsoft Print to PDF 这类系统虚拟打印机
+    //          会忽略 CSS @page 的 margin（实测内容顶到纸张边缘、左右 0mm），但 padding 是布局，
+    //          任何驱动都照做，而且横向 padding 对每一页都生效。
+    //   上下 → 靠 @page（Chrome 支持；元素 padding 只作用于第一页和最后一页，撑不出每页留白）。
+    + '@page{size:A4 portrait;margin:12mm 0 12mm 0;}'
+    + '.print-doc{padding:0 13mm 2mm;}'
+    // 屏幕上页脚走正常流（固定定位会压住最后一行）；打印时才固定到每页底部
+    + '.doc-print-footer{margin:8mm 13mm 12mm;padding-top:2mm;border-top:1px solid #bbb;'
+    + 'font-size:8.5pt;color:#555;display:flex;justify-content:space-between;gap:12px;}'
     + 'thead{display:table-header-group;}tfoot{display:table-footer-group;}'
     + 'tr,img,.address-block,.totals-summary,.signature-block{break-inside:avoid;page-break-inside:avoid;}'
     + 'table{width:100%;border-collapse:collapse;font-size:9pt;}'
@@ -1035,7 +1041,9 @@ function buildPrintDocument(dt, data, contentHtml) {
     + '.doc-page-content{max-width:none;padding:0;margin:0;}'
     + '#panel-edit,#panel-history{display:none!important;}#panel-preview{display:block!important;}'
     + '.preview-content,.invoice-preview,#preview-content{padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;background:none!important;max-width:none!important;}'
-    + '@media print{.print-hint{display:none!important;}.print-doc{padding:0;}body{font-size:9.5pt;}}'
+    + '@media print{.print-hint{display:none!important;}body{font-size:9.5pt;}'
+    // 打印时页脚固定到每页底部：Chrome 打印会逐页重复 fixed 元素，且不参与分页（不会产生"只有页脚的孤页"）
+    + '.doc-print-footer{position:fixed;left:0;right:0;bottom:0;margin:0;padding:2mm 13mm 6mm;background:#fff;}}'
     + '</style></head><body>'
     + '<div class="print-hint"><b>' + esc(hint) + '</b><span>' + esc(hintNote) + '</span></div>'
     + '<div class="print-doc">' + contentHtml + '</div>'

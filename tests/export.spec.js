@@ -54,6 +54,8 @@ test.describe('PDF 导出（矢量 / 图片版）', () => {
     expect(html).toContain('class="doc-print-footer"');
     expect(html).toContain('<title>Commercial_Invoice_INV-2026-001</title>');
     expect(html).toContain('另存为 PDF');
+    // 左右页边距必须来自内容 padding：系统虚拟打印机（Microsoft Print to PDF）会忽略 @page margin
+    expect(html).toMatch(/\.print-doc\{padding:0 13mm/);
     // 内容被原样嵌入（不转义）
     expect(html).toContain('<table><thead>');
   });
