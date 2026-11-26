@@ -11,12 +11,12 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **线上地址：** （待申请新域名后补充。旧域名 `tradekit.treedeep.cn` 已于 2026-07-12 的 `29cc46a` 提交中从全站移除：canonical / hreflang / og:url / JSON-LD / GoatCounter 埋点一并删除；该域名现已无法访问）
 - **仓库：** https://github.com/chenzhang9240-a11y/TRADE_doc
 - **技术栈：** 原生 HTML/CSS/JavaScript — **纯前端、无构建工具、无框架、无后端**
-- **PDF 导出：** `html2pdf.bundle.min.js`（随仓库分发的本地文件，非 CDN）→ `doExportPdf()`；另有新窗口打印 `window._exportPdf()`
+- **PDF 导出：** 默认矢量（`exportPdfVector()` → 浏览器打印 → 「另存为 PDF」，文字可搜索）；位图（`html2pdf.bundle.min.js` + `doExportPdfRaster()`）保留为预览页的「图片版 PDF」
 - **Excel 导出：** `excel-export.js` + `exceljs@4.4.0`（cdn.jsdelivr.net 加载）→ `doExportExcel()`
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试现状：** 仓库内**没有**测试用例，`package.json` 仅保留 `@playwright/test` 依赖。早期 CLAUDE.md 提到的同级 `forward-kit-e2e/` 工程已不在磁盘上
+- **测试：** Playwright 冒烟/回归 66 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 55 秒
 
 ---
 
@@ -232,6 +232,7 @@ function renderAll() {
   renderPreview();       // 页面内定义 - 预览内容
   renderHistory();       // 页面内定义 - 历史记录
   renderClearModal();    // common.js - 清空确认弹窗
+  injectPdfExtras();     // common.js - 预览页注入「图片版 PDF」按钮（幂等）
 }
 ```
 
@@ -536,14 +537,25 @@ function renderPreview() {
 
 ## 导出与周边能力
 
-### PDF 导出（两条路径）
-| 函数 | 位置 | 用途 |
-|------|------|------|
-| `doExportPdf(dt, data, previewElId)` | common.js:852 | **「导出PDF」按钮**走这里：html2pdf 测量高度 → 计算缩放比 → 单页输出，成功后 `addSnapshot()` 写入历史快照 |
-| `window._exportPdf()` | common.js:901 | **「打印」按钮**走这里：新窗口只写入预览 HTML 再 `print()`，避开主页面打印预览慢的问题；**不产生快照** |
-| `printDoc(dt)` | common.js:1573 | 切到 Preview Tab 后调用 `window.print()`；目前没有页面调用，属预留能力 |
+### PDF 导出（两条路径，2026-11 起以矢量为主）
 
-`html2pdf.bundle.min.js` 是**本地文件**，不是 CDN，页面通过 `<script src="html2pdf.bundle.min.js">` 引入。
+| 函数 | 用途 |
+|------|------|
+| `doExportPdf(dt, data, previewElId)` | **「导出PDF」按钮**的入口，是个 dispatcher：默认走 `exportPdfVector()`，`localStorage.pdf_mode='raster'` 时走 `doExportPdfRaster()` |
+| `exportPdfVector(dt, data, previewElId)` | 矢量路径：`switchTab('preview')` → 取 `#preview-content` 的 **outerHTML** → 新窗口写入 `buildPrintDocument()` → 自动打印 |
+| `buildPrintDocument(dt, data, contentHtml)` | 唯一的打印文档生成器：`<title>`（决定 PDF 默认文件名）、common.css、A4 `@page`、`thead` 重复、行不断页、固定页脚、顶部提示条 |
+| `doExportPdfRaster(dt, data, previewElId)` | 位图路径（html2pdf 整页截图，排版与预览 100%；文字不可选），由预览页注入的「图片版 PDF」按钮调用 |
+| `window._exportPdf()` | 「打印」按钮：同样走 `buildPrintDocument()`，只是不写快照 |
+| `injectPdfExtras()` | 在 `#panel-preview .action-bar-right` 注入「图片版 PDF」按钮（幂等）；由 `renderAll()` 调用，19 个页面都不用改 HTML |
+
+- 矢量 PDF = 浏览器打印：用户在打印对话框选「另存为 PDF」。文字可选中/可搜索，A4 正常分页。
+- **页码由浏览器提供**：Chrome 的打印对话框勾选「页眉和页脚」才有页码（CSS `@page` 的 margin box 计数器 Chrome 不支持，别去试）。
+- 打印文档的页脚用 `position: fixed`：Chrome 打印时固定元素**每页重复**，且不参与分页 → 不会出现「最后一页只有页脚」的孤页。
+- 相关开关：`setPdfMode('raster'|'vector')`、`setPdfAutoprint(false)`（改成先预览、用户自己 Ctrl+P）；对应 `localStorage.pdf_mode` / `pdf_autoprint`。
+- ⚠ **打印内容必须传 `outerHTML`**：`doExportPdf` 收到的 `previewElId` 往往是 `preview-content`（`.invoice-preview` 元素本身），取 `innerHTML` 会把外层类名丢掉，打印窗口整页无样式。
+- ⚠ 打印 CSS 已针对 `.print-doc table.items` 覆盖了屏幕用的 `word-break: break-word` 和 10px padding，否则窄列会把 `Carton` 切成 `Carto/n`。
+
+`html2pdf.bundle.min.js` 是**本地文件**，不是 CDN，页面通过 `<script src="html2pdf.bundle.min.js">` 引入（只有位图路径和降级才用）。
 
 ### 导出前自检（2026-11 新增）
 
@@ -733,23 +745,35 @@ function esc(str) {
 3. **检查变量名** — `data` 字段名、`onchange` 函数名、模板 field key 三者是一一映射的
 4. **如果修改模板系统** — 确认 TC 和 BL 是否需要同步更新（这两个页面有自己的实现）
 5. **如果新增页面** — 同步更新：`common.js` 的 `DOCUMENT_TYPES` / `DOC_META` / `PDF_PREFIX` / `DOC_CARDS`、`index.html` 的 `TOOL_ICONS`、`excel-export.js` 的 `_renderXxx` + `switch` 分支
-6. **修改后自检** — 仓库暂无自动化测试，至少要做：
+6. **修改后自检**
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 本地起服务，逐个页面打开浏览器控制台确认无报错
-   python -m http.server 8000
+   # 2. 回归测试（66 例，约 55 秒；会自动起 8123 端口的静态服务）
+   npx playwright test
    ```
 
 ---
 
 ## 测试现状
 
-**仓库当前没有测试用例。** `package.json` 只保留了 `@playwright/test` 依赖，没有 `playwright.config.*`，也没有 `*.spec.js`。
+**已有自动化回归网：66 个 Playwright 用例，跑一遍约 55 秒。**
 
-早期（2026-07）存在同级目录 `forward-kit-e2e/`，含 83 个 Playwright 用例（页面加载、模板系统、表单操作、localStorage、UI 功能）。该工程现不在磁盘上，相关文档见 [docs/superpowers/specs/2026-07-03-playwright-e2e-test-design.md](docs/superpowers/specs/2026-07-03-playwright-e2e-test-design.md) 和 [docs/superpowers/plans/2026-07-03-playwright-e2e-implementation.md](docs/superpowers/plans/2026-07-03-playwright-e2e-implementation.md)，可据此重建。
+```bash
+npx playwright test                 # 全量
+npx playwright test tests/smoke.spec.js   # 只跑冒烟
+```
 
-**在没有回归测试的情况下改动共享逻辑（common.js / excel-export.js），必须手动过一遍受影响的页面。**
+- `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（**不要用 8000**，手工调试常占着这个端口）、`locale: zh-CN`、失败自动截图
+- `tests/_pages.js`：19 个页面的能力清单（`tmpl` / `totals` / `sample`）+ 合计联动用例表；**加页面或改字段要同步这里**
+- `tests/smoke.spec.js`（40）：首页卡片、19 页加载、三标签切换、预览非空、加载示例不报错、无未捕获 JS 错误（网络噪声已过滤）
+- `tests/templates.spec.js`（12）：6 个模板页配置弹窗可开（BL 走自定义 `_showTmplConfig`）+ 新建模板刷新后仍在、previewLang 与字段翻转保持
+- `tests/totals.spec.js`（10）：9 个单证改明细后合计必须变化；CI 四格齐全且无占位符
+- `tests/export.spec.js`（8）：CI/PL/TC/BL 的 Excel 有真实文件（>2KB）；PDF 打印文档结构、导出/打印/预览三个按钮都开矢量窗口、图片版 PDF 仍能落地
+
+**改动 `common.js` / `common.css` / `excel-export.js` 后必须跑全量**——这三处被 19 页共用，是"改一处坏一处"的主要来源。
+
+历史：2026-07 曾有过同级 `forward-kit-e2e/`（83 个 Playwright 用例），该工程已不在磁盘上；现行测试是 2026-11 重新建立的轻量版。
 
 ---
 
@@ -820,5 +844,7 @@ function esc(str) {
 | 2026-11-26 | 新增导出前自检钩子 `registerExportValidator(dt, fn)` / `confirmExportIssues(dt, data)`，PDF 与 Excel 共用；备份文件名前缀由 `tradekit_` 改为 `TRADE_doc_` |
 | 2026-11-26 | 实测报告：[docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md)（含 P1/P2 清单与三阶段路线图） |
 | 2026-11-26 | **合计全自动化**：移除所有"手动填写合计"输入（CI 三连、PL/CPL 四连、PI 三项、TC 总金额、SLI 海运/空运合计），统一用 `totalsSummaryHtml()` 渲染只读合计块；CI 合计改为 总件数/总数量/总重量/总货值（模板键 `totals.qty` 取代 `totals.subtotal`，删除 `totals.manualOverride`）；Excel 导出的合计也改为按明细累加 |
+| 2026-11-26 | **阶段 B0 建立回归网**：66 个 Playwright 用例（冒烟 40 / 模板 12 / 合计 10 / 导出 8），`npx playwright test` 55 秒跑完。先有网再动共享层 |
+| 2026-11-26 | **阶段 B1 导出管线 v2**：默认改走矢量打印（`buildPrintDocument()` + `exportPdfVector()`），位图 html2pdf 降级为预览页的「图片版 PDF」按钮（由 `injectPdfExtras()` 注入，19 页未改 HTML）。实测：CI/PL/BL 各 1 页且页脚齐全，40 行明细跨 3 页时表头每页重复；同一张发票矢量 166KB vs 位图 392KB |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

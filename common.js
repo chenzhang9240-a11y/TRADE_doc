@@ -901,7 +901,11 @@ function confirmExportIssues(dt, data) {
 }
 
 // ===== PDF Export =====
-function doExportPdf(dt, data, previewElId) {
+// 两条路径（2026-11 起以矢量为主）：
+//   vector（默认）：新窗口 + 浏览器打印 → 矢量 PDF：文字可选中/可搜索、A4 正常分页、表头每页重复
+//   raster：html2pdf 整页截图 → 排版与预览 100% 一致，但文字不可选（旧路径，保留可回退）
+// 主按钮 doExportPdf() 是 dispatcher；图片版由预览页注入的「图片版 PDF」按钮直接调 doExportPdfRaster()。
+function doExportPdfRaster(dt, data, previewElId) {
   if (typeof html2pdf === 'undefined') {
     alert('PDF library not loaded. Please check your internet connection.');
     return;
@@ -924,9 +928,13 @@ function doExportPdf(dt, data, previewElId) {
   const lang = getLang();
   const genText = lang === 'zh' ? '生成中...' : 'Generating...';
 
-  // Show loading state
-  const btn = document.querySelector('[data-pdf-btn]');
-  if (btn) { btn.disabled = true; btn.textContent = genText; }
+  // Show loading state on every export-PDF button（编辑页和预览页各一个）
+  const pdfBtns = document.querySelectorAll('[data-pdf-btn]');
+  const restoreBtns = function () {
+    const tr = I18N[lang];
+    pdfBtns.forEach(function (b) { b.disabled = false; b.textContent = tr.exportPdf; });
+  };
+  pdfBtns.forEach(function (b) { b.disabled = true; b.textContent = genText; });
 
   // Temporarily reset preview padding so content captures edge-to-edge
   var origPad = el.style.padding;
@@ -944,11 +952,153 @@ function doExportPdf(dt, data, previewElId) {
   html2pdf().set(opt).from(el).save().then(function() {
     el.style.padding = origPad || '';
     addSnapshot(dt, ref, data);
-    if (btn) { btn.disabled = false; var tr = I18N[lang]; btn.textContent = tr.exportPdf; }
+    restoreBtns();
   }).catch(function() {
     el.style.padding = origPad || '';
-    if (btn) { btn.disabled = false; var tr = I18N[lang]; btn.textContent = tr.exportPdf; }
+    restoreBtns();
   });
+}
+
+// ---------- 矢量 PDF（打印管线） ----------
+function _pdfPad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function _pdfStamp() {
+  var d = new Date();
+  return d.getFullYear() + '-' + _pdfPad2(d.getMonth() + 1) + '-' + _pdfPad2(d.getDate())
+    + ' ' + _pdfPad2(d.getHours()) + ':' + _pdfPad2(d.getMinutes());
+}
+
+function getPdfMode() {
+  try { return localStorage.getItem('pdf_mode') === 'raster' ? 'raster' : 'vector'; } catch (e) { return 'vector'; }
+}
+function setPdfMode(mode) {
+  try { localStorage.setItem('pdf_mode', mode === 'raster' ? 'raster' : 'vector'); } catch (e) {}
+}
+
+// 生成打印用 HTML（A4 边距、表头跨页重复、行不断页、页脚、用 <title> 决定 PDF 默认文件名）
+function buildPrintDocument(dt, data, contentHtml) {
+  var lang = (typeof previewLang !== 'undefined' && previewLang) ? previewLang : getLang();
+  var isZh = lang === 'zh';
+  var meta = (typeof DOC_META !== 'undefined' && DOC_META[dt]) ? DOC_META[dt] : null;
+  var prefix = (typeof PDF_PREFIX !== 'undefined' && PDF_PREFIX[dt]) || 'document';
+  var ref = '';
+  try { ref = getDocRef(dt, data) || ''; } catch (e) {}
+  var filename = prefix + (ref ? '_' + ref : '');
+  var baseHref = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+
+  var hint = isZh
+    ? '在打印对话框里把「目标打印机」选为「另存为 PDF」再保存，得到的就是矢量 PDF（文字可选中、可搜索）。'
+    : 'Pick "Save as PDF" as the printer, then save — you get a vector PDF with selectable, searchable text.';
+  var hintNote = isZh
+    ? '分页与页码由浏览器提供：若 PDF 需要页码，请在打印对话框勾选「页眉和页脚」。'
+    : 'Pagination is handled by the browser: enable "Headers and footers" to get page numbers.';
+
+  // 自动打印开关：setPdfAutoprint(false) 后弹出的是可检查的预览窗口，用户自己 Ctrl+P
+  var autoPrint = true;
+  try { autoPrint = localStorage.getItem('pdf_autoprint') !== '0'; } catch (e) {}
+  if (!autoPrint) {
+    hintNote = isZh
+      ? '当前为「先预览后打印」模式：确认无误后按 Ctrl/Cmd + P 打印。'
+      : 'Preview mode: press Ctrl/Cmd + P to print when ready.';
+  }
+  var tailScript = autoPrint
+    ? '<script>window.addEventListener("load",function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},350);});'
+      + 'window.onafterprint=function(){try{window.close();}catch(e){}};<\/script>'
+    : '';
+
+  return '<!DOCTYPE html><html lang="' + (isZh ? 'zh-CN' : 'en') + '"><head><meta charset="UTF-8">'
+    + '<title>' + esc(filename) + '</title>'
+    + '<link rel="stylesheet" href="' + baseHref + 'common.css">'
+    + '<style>'
+    + 'html,body{background:#fff;color:#111;}'
+    + 'body{margin:0;font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;font-size:10.5pt;line-height:1.45;'
+    + '-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
+    + '.print-hint{position:sticky;top:0;z-index:99;background:#4a0e4e;color:#fff;font-size:12.5px;line-height:1.55;padding:10px 16px;}'
+    + '.print-hint b{display:block;font-weight:700;}'
+    + '.print-hint span{opacity:.85;}'
+    + '.print-doc{padding:0 4mm 6mm;}'
+    + '.doc-print-footer{position:fixed;left:0;right:0;bottom:0;margin:0;padding:2mm 4mm 0;border-top:1px solid #bbb;'
+    + 'font-size:8.5pt;color:#555;background:#fff;display:flex;justify-content:space-between;gap:12px;}'
+    + '@page{size:A4 portrait;margin:10mm 9mm 13mm;}'
+    + 'thead{display:table-header-group;}tfoot{display:table-footer-group;}'
+    + 'tr,img,.address-block,.totals-summary,.signature-block{break-inside:avoid;page-break-inside:avoid;}'
+    + 'table{width:100%;border-collapse:collapse;font-size:9pt;}'
+    + 'td,th{word-break:normal;overflow-wrap:break-word;vertical-align:top;line-height:1.35;}'
+    + 'th{line-height:1.3;}'
+    // 预览表用 word-break:break-word + 10px padding 是按屏幕宽度调的，打印时会挤成 "Carto/n"，这里覆盖掉
+    + '.print-doc table.items th,.print-doc table.items td{padding:3px 4px;word-break:normal;overflow-wrap:break-word;letter-spacing:0;}'
+    + '.print-doc table.items th{font-size:9pt;line-height:1.25;}'
+    // 单据里的信息网格（提单/声明这类 bordered 表）屏幕上是 10px/12px padding，打印时收紧一档
+    + '.print-doc table th,.print-doc table td{padding:4px 6px;}'
+    + 'h1,h2,h3{break-after:avoid;page-break-after:avoid;}'
+    + '.global-nav,.top-bar,.tab-bar,.action-bar,.sidebar,.tmpl-panel,.bottom-cta,.page-footer,.faq-section{display:none!important;}'
+    + '.doc-page-content{max-width:none;padding:0;margin:0;}'
+    + '#panel-edit,#panel-history{display:none!important;}#panel-preview{display:block!important;}'
+    + '.preview-content,.invoice-preview,#preview-content{padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;background:none!important;max-width:none!important;}'
+    + '@media print{.print-hint{display:none!important;}.print-doc{padding:0;}body{font-size:9.5pt;}}'
+    + '</style></head><body>'
+    + '<div class="print-hint"><b>' + esc(hint) + '</b><span>' + esc(hintNote) + '</span></div>'
+    + '<div class="print-doc">' + contentHtml + '</div>'
+    + '<div class="doc-print-footer"><span>TRADE_doc · ' + (isZh ? '生成于 ' : 'generated ')
+    + esc(_pdfStamp()) + '</span><span>' + esc(filename) + '</span></div>'
+    + tailScript
+    + '</body></html>';
+}
+
+// 想让「导出PDF」走「先预览再打印」而不是自动弹对话框时调用
+function setPdfAutoprint(on) {
+  try { localStorage.setItem('pdf_autoprint', on ? '1' : '0'); } catch (e) {}
+}
+
+// 打开打印窗口：矢量 PDF 主路径
+function exportPdfVector(dt, data, previewElId) {
+  if (typeof switchTab === 'function') switchTab('preview');
+  else if (typeof renderPreview === 'function') renderPreview();
+
+  var el = document.getElementById(previewElId || 'preview-container');
+  if (!el || !el.innerHTML) return;
+  if (!confirmExportIssues(dt, data)) return;
+
+  var printWin = window.open('', '_blank', 'width=900,height=1000');
+  if (!printWin) { window.print(); return; }   // 弹窗被拦：退回主页面直接打印
+  printWin.document.open();
+  // 注意用 outerHTML：传进来的常常是 #preview-content（.invoice-preview 本身），
+  // 取 innerHTML 会把外层类名丢掉，打印窗口就整页无样式。
+  printWin.document.write(buildPrintDocument(dt, data, el.outerHTML));
+  printWin.document.close();
+  addSnapshot(dt, getDocRef(dt, data), data);
+}
+
+// 主入口：默认矢量，可在控制台 setPdfMode('raster') 切回位图
+function doExportPdf(dt, data, previewElId) {
+  if (getPdfMode() === 'raster') return doExportPdfRaster(dt, data, previewElId);
+  return exportPdfVector(dt, data, previewElId);
+}
+
+// 图片版（旧路径）的显式入口：预览页的「图片版 PDF」按钮调它
+window._exportPdfRaster = function () {
+  if (typeof DT === 'undefined' || !data) return;
+  return doExportPdfRaster(DT, data, 'preview-content');
+};
+
+// 在预览页操作栏注入「图片版 PDF」按钮：不改 19 个页面的 HTML，统一由 common.js 注入
+function injectPdfExtras() {
+  var right = document.querySelector('#panel-preview .action-bar-right');
+  if (!right || right.querySelector('[data-pdf-raster]')) return;
+  var isZh = getLang() === 'zh';
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-secondary btn-sm';
+  btn.setAttribute('data-pdf-raster', '1');
+  btn.textContent = isZh ? '图片版 PDF' : 'Image PDF';
+  btn.title = isZh
+    ? '整页截图式 PDF：排版与预览完全一致，但文字不可选中（旧版导出方式）'
+    : 'Rasterized PDF: pixel-identical to the preview, but text is not selectable (legacy)';
+  btn.onclick = function () {
+    if (typeof DT === 'undefined' || !data) return;
+    doExportPdfRaster(DT, data, 'preview-content');
+  };
+  right.appendChild(btn);
 }
 
 // Global nav print handler (called by onclick="window._exportPdf()" in renderTopBar)
@@ -964,52 +1114,18 @@ window._exportPdf = function() {
   var previewEl = document.getElementById('preview-container');
   if (!previewEl || !previewEl.innerHTML) return;
 
-  var isZh = getLang && getLang() === 'zh';
-  var title = (DOC_META && DOC_META[DT]) ? (isZh ? DOC_META[DT].titleZh : DOC_META[DT].title) : 'Document';
+  // 与「导出PDF」共用同一套打印文档（A4 边距、重复表头、页脚、<title> 决定文件名）
+  var printHtml = buildPrintDocument(DT, data, previewEl.outerHTML);
 
-  // Build a clean print page — just the preview content, no page chrome
-  var baseHref = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-  var printHtml = '<!DOCTYPE html><html><head><meta charset="UTF-8">'
-    + '<title>' + title + '</title>'
-    + '<link rel="stylesheet" href="' + baseHref + 'common.css">'
-    + '<style>'
-    + 'body { margin: 0; padding: 5mm; font-size: 10pt; }'
-    + '.global-nav, .top-bar, .tab-bar, .action-bar, .sidebar, .tmpl-panel, .bottom-cta, .page-footer, .faq-section { display: none !important; }'
-    + '.doc-page-content { max-width: none; padding: 0; margin: 0; }'
-    + '#panel-edit, #panel-history { display: none !important; }'
-    + '#panel-preview { display: block !important; }'
-    + '.preview-content, .invoice-preview { padding: 0 !important; }'
-    + 'table { width: 100%; border-collapse: collapse; }'
-    + 'thead { display: table-header-group; }'
-    + 'tr { page-break-inside: avoid; break-inside: avoid; }'
-    + 'td, th { word-break: break-word; }'
-    + '@page { size: A4 portrait; margin: 5mm; }'
-    + '</style></head><body>'
-    + previewEl.innerHTML
-    + '</body></html>';
-
-  var printWin = window.open('', '_blank', 'width=800,height=600');
+  var printWin = window.open('', '_blank', 'width=900,height=1000');
   if (!printWin) {
     // Popup blocked — fall back to window.print on main page
     window.print();
     return;
   }
+  // 打印由生成文档自己触发（load 后 350ms），这里不要再调用 print，否则会连开两个打印对话框
   printWin.document.write(printHtml);
   printWin.document.close();
-
-  // Print after the stylesheet has loaded (prevents flash of unstyled content)
-  printWin.onload = function() {
-    printWin.focus();
-    // Close the window when the print dialog is dismissed (Print or Cancel)
-    printWin.onafterprint = function() {
-      if (!printWin.closed) printWin.close();
-    };
-    printWin.print();
-    // Safety net: close after 30s if onafterprint doesn't fire (e.g. headless)
-    setTimeout(function() {
-      if (!printWin.closed) printWin.close();
-    }, 30000);
-  };
 };
 
 function getDocRef(dt, data) {
@@ -1200,6 +1316,8 @@ function renderAll() {
   renderPreview();
   renderHistory();
   renderClearModal();
+  // 预览页操作栏补「图片版 PDF」入口（幂等，重复调用不会叠按钮）
+  injectPdfExtras();
 }
 
 // ===== Template Management =====
