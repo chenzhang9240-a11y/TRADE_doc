@@ -223,7 +223,10 @@ function init(){
     saveDocData(DT, data);
     localStorage.removeItem(getUserId() + '_ai_prefill_' + DT);
     showAiSuggestion(aiPrefill.suggestion);
-  } else { data = s ? s : getDefaultDoc(DT); }renderAll();
+  } else { data = s ? s : getDefaultDoc(DT); }
+  // 合计一律由明细自动汇总：进页面先重算一次，避免沿用存档里的旧合计
+  autoCalcCQ();
+  renderAll();
   }catch(e){document.body.innerHTML='<div style="padding:40px;text-align:center;color:red;">Error: '+e.message+'</div>';}
 }
 injectPageFaq();
@@ -531,11 +534,10 @@ function loadSample(){
     {itemNo:'C003',description:'Reusable Glass Water Bottle 750ml',specification:'Borosilicate Glass+Silicone Sleeve',quantity:'800',unitOfMeasure:'pcs',unitPrice:'6.20',discount:'0.00',taxRate:'0',taxAmount:'0.00',lineTotal:'4960.00'},
     {itemNo:'C004',description:'Collapsible Silicone Cup 300ml',specification:'Food-grade Silicone, BPA-free',quantity:'2000',unitOfMeasure:'pcs',unitPrice:'3.00',discount:'200.00',taxRate:'10',taxAmount:'560.00',lineTotal:'5800.00'}
   ];
-  s.subtotal='22710.00';s.totalDiscount='300.00';s.totalTax='1775.00';s.grandTotal='24185.00 USD';
   s.termsAndConditions='1. Validity: This quotation is valid for 30 days from the date issued. 2. Payment: T/T 30% deposit, balance before shipment. 3. Delivery: FOB Shanghai, 25-30 days after deposit confirmed. 4. Inspection: Final inspection report provided before shipment.';
   s.remarks='All prices are in USD. Insurance and freight not included.';
   s.signatureName='John Wang';s.signatureTitle='Export Sales Manager';s.signatureDate='2026-06-24';
-  data=s;saveDocData(DT,data);renderAll();
+  data=s;autoCalcCQ();saveDocData(DT,data);renderAll();
 }
 init();
 </script>

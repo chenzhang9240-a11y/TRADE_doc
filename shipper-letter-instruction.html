@@ -185,11 +185,15 @@ function renderForm(){
       h+='<td class="actions"><button class="btn btn-danger" onclick="window._sliRemoveItem(\'sea\','+idx+')" '+(sd.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
     });
     h+='</tbody></table></div></div>';
-    // SEA: Totals & Signature
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'汇总与签署':'Totals & Signature','')+'</h4>';
-    h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    h+=lIS(isZh?'总货值':'Total Value',sd.totalValue,'totalValue');h+=lIS(isZh?'总重量':'Total Weight',sd.totalWeight,'totalWeight');h+=lIS(isZh?'总体积':'Total Volume',sd.totalVolume,'totalVolume');
-    h+=lIS(isZh?'总件数':'Total Packages',sd.totalPkgs,'totalPkgs');h+='</div></div>';
+    // SEA: Totals（全部由明细自动汇总，不再提供手填输入）
+    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'汇总':'Totals','')+'</h4>';
+    h+=totalsSummaryHtml([
+      {label:(isZh?'总货值':'Total Value'),value:sd.totalValue},
+      {label:(isZh?'总重量':'Total Weight'),value:sd.totalWeight},
+      {label:(isZh?'总体积':'Total Volume'),value:sd.totalVolume},
+      {label:(isZh?'总数量':'Total Qty'),value:sd.totalPkgs}
+    ]);
+    h+='</div>';
   } else if(mode==='air'){
     var ad=d.air;
     // AIR: Forwarder & Shipment
@@ -238,16 +242,17 @@ function renderForm(){
       h+='<td class="actions"><button class="btn btn-danger" onclick="window._sliRemoveItem(\'air\','+idx+')" '+(ad.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
     });
     h+='</tbody></table></div></div>';
-    // AIR: Totals & Signature
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'空运汇总与签署':'Air Totals & Signature','')+'</h4>';
-    h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    h+=lIA(isZh?'总件数':'Total Pkgs',ad.totalPkgs,'totalPkgs');
-    h+=lIA(isZh?'总毛重':'Gross Weight',ad.totalGrossWeight,'totalGrossWeight');
-    h+=lIA(isZh?'总体积':'Total Volume',ad.totalVolume,'totalVolume');
-    h+=lIA(isZh?'总货值':'Total Value',ad.totalValue,'totalValue');
-    h+=lIA(isZh?'体积重(kg)':'Vol Wt',ad.volumeWeight,'volumeWeight');
-    h+=lIA(isZh?'计费重(kg)':'Chg Wt',ad.chargeableWeight,'chargeableWeight');
-    h+='</div></div>';
+    // AIR: Totals（全部由明细自动汇总，不再提供手填输入）
+    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'空运汇总':'Air Totals','')+'</h4>';
+    h+=totalsSummaryHtml([
+      {label:(isZh?'总数量':'Total Qty'),value:ad.totalPkgs},
+      {label:(isZh?'总毛重':'Gross Weight'),value:ad.totalGrossWeight},
+      {label:(isZh?'总体积':'Total Volume'),value:ad.totalVolume},
+      {label:(isZh?'总货值':'Total Value'),value:ad.totalValue},
+      {label:(isZh?'体积重(kg)':'Vol Wt'),value:ad.volumeWeight},
+      {label:(isZh?'计费重(kg)':'Chg Wt'),value:ad.chargeableWeight}
+    ]);
+    h+='</div>';
   }
   // Signature (shared)
   h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'签署':'Signature','')+'</h4>';

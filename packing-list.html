@@ -155,9 +155,7 @@ function init(){try{applyTheme();ensureTmplData(DT,PL_DEFAULT_FIELDS);var s=load
   } else { data = s ? s : getDefaultDoc(DT); }migrateTmplData(DT,PL_DEFAULT_FIELDS);renderAll();}catch(e){console.error('init error:',e);document.getElementById('form-container').innerHTML='<div style="color:red;padding:20px;">Error: '+esc(e.message)+'</div>';}}
   injectPageFaq();
 // Shared functions (renderAll, renderTopBar, renderHeader, renderTabs, switchTab, renderClearModal, esc) in common.js
-// 合计块：一律显示「明细实时累加」。
-// 旧实现是 d.totalPkgs||'—'、d.totalMeasurement||'—'（连实时回退都没有），
-// 且手动覆盖值会顶替合计，加载示例之后怎么改明细合计都不动。
+// 合计块：全部由明细自动汇总（2026-11 起移除"手动填写合计"的输入框）
 function plTotalsHtml(){
   var isZh=lang==='zh',d=data,items=d.items||[];
   var cP=0,cN=0,cG=0,cM=0;
@@ -167,35 +165,17 @@ function plTotalsHtml(){
     cG+=parseFloat(it.grossWeight)||0;
     cM+=parseFloat(it.measurement)||0;
   });
-  function ovDiff(raw,live){
-    var n=parseFloat(raw);
-    if(raw===''||raw==null||isNaN(n))return null;
-    return Math.abs(n-live)>0.009?raw:null;
-  }
-  function cell(label,liveText,raw,liveNum,field){
-    var h='<div><span style="font-size:12px;color:#6b7280;">'+label+'</span>'
-      +'<br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+liveText+'</span>';
-    var o=ovDiff(raw,liveNum);
-    if(o!==null){
-      h+='<div style="font-size:11px;color:#b45309;margin-top:2px;">⚠ '+(isZh?'覆盖值 ':'override ')+esc(o)
-        +' <a href="#" onclick="window._plClearOverride(\''+field+'\');return false;" style="color:#b45309;text-decoration:underline;">'
-        +(isZh?'用明细合计':'use line-item sum')+'</a></div>';
-    }
-    return h+'</div>';
-  }
-  var h='<div style="font-size:13px;font-weight:700;color:#4a0e4e;margin-bottom:10px;">'+(isZh?'合计 / Totals':'Totals')+'</div>';
-  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:12px;">';
-  h+=cell(isZh?'总件数':'Total Packages', cP>0?String(cP):'—', d.totalPkgs, cP, 'totalPkgs');
-  h+=cell((isZh?'总净重':'Total N.W.')+' (kg)', cN>0?cN.toFixed(2):'—', d.totalNetWeight, cN, 'totalNetWeight');
-  h+=cell((isZh?'总毛重':'Total G.W.')+' (kg)', cG>0?cG.toFixed(2):'—', d.totalGrossWeight, cG, 'totalGrossWeight');
-  h+=cell(isZh?'总体积':'Total Measurement', cM>0?cM.toFixed(2)+' CBM':'—', d.totalMeasurement, cM, 'totalMeasurement');
-  h+='</div>';
-  return h;
+  return totalsSummaryHtml([
+    { label:(isZh?'总件数':'Total Packages'), value: cP>0?String(cP):'' },
+    { label:(isZh?'总净重':'Total N.W.')+' (kg)', value: cN>0?cN.toFixed(2):'' },
+    { label:(isZh?'总毛重':'Total G.W.')+' (kg)', value: cG>0?cG.toFixed(2):'' },
+    { label:(isZh?'总体积':'Total Measurement'), value: cM>0?cM.toFixed(2)+' CBM':'' }
+  ]);
 }
 // 只刷新合计块，不重绘整张明细表（避免每改一个单元格就丢失输入焦点）
 function renderPlTotals(){
   var el=document.querySelector('#form-container .totals-summary');
-  if(el)el.innerHTML=plTotalsHtml();
+  if(el)el.outerHTML=plTotalsHtml();
 }
 function renderForm(){
   var tr=I18N[lang],isZh=lang==='zh',d=data;
@@ -268,11 +248,7 @@ function renderForm(){
     h+='<td class="actions"><button class="btn btn-danger" onclick="window._plRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<div class="totals-summary">'+plTotalsHtml()+'</div>';
-  h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:16px;">';
-  h+=lI(isZh?'总件数':'Total Packages',d.totalPkgs||totalPkgsCalc,'totalPkgs','');h+=lI(isZh?'总净重':'Total Net Weight',d.totalNetWeight||totalNetW.toFixed(2),'totalNetWeight','');
-  h+=lI(isZh?'总毛重':'Total Gross Weight',d.totalGrossWeight||totalGrossW.toFixed(2),'totalGrossWeight','');h+=lI(isZh?'总体积':'Total Measurement',d.totalMeasurement||totalMeasCalc,'totalMeasurement','');
-  h+='</div></div>';
+  h+=plTotalsHtml()+'</div>';
   if(isFld('remarks.text')){
     h+='<div class="section-card"><h3>'+fB(isZh?'备注':'Remarks','')+'</h3>';
     h+='<textarea class="input-field" rows="3" style="width:100%;" onchange="window._plSet(\'remarks\',this.value)">'+esc(d.remarks||'')+'</textarea></div>';
@@ -373,13 +349,13 @@ function renderPreview(){
       if(idx===0){
         h+='<td class="text-left font-bold">'+tr2('TOTAL','合计')+':</td>';
       }else if(c.field==='noOfPkgs'){
-        h+='<td class="font-bold">'+(d.totalPkgs||totalPkgsCalc||'—')+'</td>';
+        h+='<td class="font-bold">'+(totalPkgsCalc>0?totalPkgsCalc:'—')+'</td>';
       }else if(c.field==='netWeight'){
-        h+='<td class="text-right font-bold">'+(d.totalNetWeight||totalNetW.toFixed(2))+'</td>';
+        h+='<td class="text-right font-bold">'+(totalNetW>0?totalNetW.toFixed(2):'—')+'</td>';
       }else if(c.field==='grossWeight'){
-        h+='<td class="text-right font-bold">'+(d.totalGrossWeight||totalGrossW.toFixed(2))+'</td>';
+        h+='<td class="text-right font-bold">'+(totalGrossW>0?totalGrossW.toFixed(2):'—')+'</td>';
       }else if(c.field==='measurement'){
-        h+='<td class="text-right font-bold">'+(d.totalMeasurement||totalMeasCalc||'—')+'</td>';
+        h+='<td class="text-right font-bold">'+(totalMeasCalc>0?totalMeasCalc.toFixed(2)+' CBM':'—')+'</td>';
       }else{
         h+='<td></td>';
       }
@@ -424,12 +400,8 @@ document.getElementById('theme-btn').onclick=function(){dark=!dark;setTheme(dark
 setupTmplEvents();
 document.getElementById('btn-cancel-clear').onclick=function(){showClearConfirm=false;renderClearModal();};
 document.getElementById('btn-confirm-clear').onclick=function(){data=getDefaultDoc(DT);saveDocData(DT,data);showClearConfirm=false;renderClearModal();renderForm();renderPreview();};
-window._plSet=function(f,v){data[f]=v;saveDocData(DT,data);
-  // 四个"手动覆盖"字段会改变合计块的覆盖提示，改完只刷新合计块
-  if(f==='totalPkgs'||f==='totalNetWeight'||f==='totalGrossWeight'||f==='totalMeasurement')renderPlTotals();};
+window._plSet=function(f,v){data[f]=v;saveDocData(DT,data);};
 window._plItem=function(idx,f,v){data.items[idx][f]=v;autoCalcItem(DT,data.items[idx]);saveDocData(DT,data);renderPlTotals();};
-// 清空某个"手动覆盖"值：合计块里的「用明细合计」链接走这里
-window._plClearOverride=function(f){if(!f)return;data[f]='';saveDocData(DT,data);renderForm();};
 window._plAddItem=function(){data.items.push(getEmptyItem(DT));saveDocData(DT,data);renderForm();};
 window._plRemoveItem=function(idx){if(data.items.length>1){data.items.splice(idx,1);saveDocData(DT,data);renderForm();}};
 window._plRestore=function(id){var snaps=loadSnapshots(DT),s=snaps.find(function(x){return x.id===id;});if(s&&s.data){data=JSON.parse(JSON.stringify(s.data));saveDocData(DT,data);renderAll();}};
@@ -444,7 +416,6 @@ s.invoiceNo='INV-2026-001';s.poNo='PO-2026-042';s.dateOfExport='2026-05-15';s.wa
 s.portOfLoading='Shanghai';s.portOfDischarge='New York';
 s.items=[{marks:'ABC/NYC',noOfPkgs:'50',typeOfPackaging:'Carton',description:'Stainless Steel Water Bottle - 500ml',qty:'500',unitOfMeasure:'pcs',netWeight:'125.00',grossWeight:'140.00',measurement:'2.5 CBM'},
 {marks:'ABC/NYC',noOfPkgs:'20',typeOfPackaging:'Carton',description:'Thermal Flask - 750ml',qty:'200',unitOfMeasure:'pcs',netWeight:'80.00',grossWeight:'95.00',measurement:'1.2 CBM'}];
-s.totalPkgs='70';s.totalNetWeight='205.00';s.totalGrossWeight='235.00';s.totalMeasurement='3.7 CBM';
 s.remarks='Packed in export standard cartons suitable for sea freight.';s.signatureName='Wang Wei';s.signatureTitle='Export Manager';s.signatureDate='2026-05-16';
 data=s;saveDocData(DT,data);renderAll();}
 init();

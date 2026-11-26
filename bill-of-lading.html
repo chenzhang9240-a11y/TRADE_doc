@@ -416,12 +416,13 @@ function renderForm(){
     h+='<td class="actions"><button class="btn btn-danger" onclick="window._blRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
   });
   h+='</tbody></table></div>';
-  // Goods totals
-  h+='<div class="totals-summary"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;">';
-  if(isFld('totals.totalPkgs'))h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总件数':'Total Packages')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalPkgs||'—')+'</span></div>';
-  if(isFld('totals.totalGrossWeight'))h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总毛重':'Total G.W.')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalGrossWeight||'—')+'</span></div>';
-  if(isFld('totals.totalMeasurement'))h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总体积':'Total Meas.')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalMeasurement||'—')+'</span></div>';
-  h+='</div></div></div>';
+  // Goods totals —— 由 _blCalcTotals() 从明细自动汇总，无手填输入
+  var _blRows=[];
+  if(isFld('totals.totalPkgs'))_blRows.push({label:(isZh?'总件数':'Total Packages'),value:d.totalPkgs});
+  if(isFld('totals.totalGrossWeight'))_blRows.push({label:(isZh?'总毛重':'Total G.W.'),value:d.totalGrossWeight});
+  if(isFld('totals.totalMeasurement'))_blRows.push({label:(isZh?'总体积':'Total Meas.'),value:d.totalMeasurement});
+  h+=totalsSummaryHtml(_blRows);
+  h+='</div>';
 
   // 7. Container Info (table below items)
   h+='<div class="section-card"><h3>'+fB(isZh?'集装箱信息':'Container Info','')+'</h3>';
@@ -662,9 +663,7 @@ function loadSample(){
   s.placeOfDelivery='New York CY';s.preCarriageBy='';
   s.items=[{marks:'ABC/NYC',numberOfPkgs:'50',description:'Stainless Steel Water Bottles',packagingType:'CTNS',grossWeight:'140.00 KG',measurement:'2.500'},
            {marks:'ABC/NYC',numberOfPkgs:'20',description:'Thermal Flasks',packagingType:'CTNS',grossWeight:'95.00 KG',measurement:'1.200'}];
-  s.totalPkgs='70';s.totalGrossWeight='235.00 KG';s.totalMeasurement='3.700 CBM';
-  s.totalPkgsWords='SAY SEVENTY (70) CTNS ONLY';
-  s.declaration='The shipper hereby declares that the goods described herein are correctly described.';
+      s.declaration='The shipper hereby declares that the goods described herein are correctly described.';
   s.freightPayableAt='Shanghai';s.placeOfIssue='Shanghai';s.noOfOriginals='THREE';
   s.shippedOnBoardDate='2026-05-15';s.carrierName='COSCO Shipping Lines';s.carrierSignatureDate='2026-05-16';
   s.containers=[{containerNo:'TSSU5216110',containerType:'40HQ',sealNo:'TSF0288516',cPkgs:'70',cGrossWeight:'235.00',cMeasurement:'3.700'}];
@@ -701,6 +700,8 @@ function init(){
   var curr=tmplData&&tmplData.templates?tmplData.templates.find(function(t){return t.id===tmplData.currentTemplateId;}):null;
   if(curr)previewLang=curr.previewLang||'en';
   setupTmplEvents();
+  // 合计一律由明细自动汇总：进页面先重算一次，避免沿用存档里的旧合计
+  _blCalcTotals();
   renderAll();
 }
 

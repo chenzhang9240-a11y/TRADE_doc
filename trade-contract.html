@@ -295,11 +295,8 @@ function renderForm(){
     });
     h+='</tbody></table></div>';
     if(isFld('totals.grandTotal')){
-      h+='<div class="totals-summary"><div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:12px;">';
-      h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总金额':'Total Amount')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(data.totalAmount||'—')+'</span></div>';
-      h+='</div></div>';
-      h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:16px;">';
-      h+=lI(isZh?'总金额':'Total Amount',data.totalAmount,'totalAmount','');h+='</div>';
+      // 合计一律由明细自动汇总（autoCalcTC 已算好 data.totalAmount），不再提供手填输入
+      h+=totalsSummaryHtml([{label:(isZh?'总金额':'Total Amount'), value:data.totalAmount||''}]);
     }
     h+='</div>';
   }
@@ -608,7 +605,7 @@ s.buyerName='Jane Smith';s.buyerCompany='ABC Trading LLC';s.buyerAddress='456 Fi
 s.insuranceTerms='To be covered by buyer';s.inspectionTerms='SGS inspection at port of loading';s.forceMajeure='Force majeure clause per ICC guidelines.';s.arbitrationTerms='Arbitration in Shanghai under CIETAC rules.';
 s.items=[{itemNo:'1',description:'Stainless Steel Water Bottle',specification:'500ml, 304 SS',qty:'500',unitOfMeasure:'pcs',unitPrice:'3.50',totalAmount:'1750.00'},
 {itemNo:'2',description:'Thermal Flask',specification:'750ml, vacuum insulated',qty:'200',unitOfMeasure:'pcs',unitPrice:'5.80',totalAmount:'1160.00'}];
-s.totalAmount='2910.00 USD';s.penaltyClause='Late delivery penalty: 0.5% per week, max 5%.';
+s.penaltyClause='Late delivery penalty: 0.5% per week, max 5%.';
 s.sellerSignatureName='John Wang';s.sellerSignatureTitle='Export Manager';s.sellerSignatureDate='2026-05-01';
 s.buyerSignatureName='Jane Smith';s.buyerSignatureTitle='Procurement Director';s.buyerSignatureDate='2026-05-01';
 data=s;autoCalcTC();saveDocData(DT,data);renderAll();}

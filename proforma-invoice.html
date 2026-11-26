@@ -157,14 +157,14 @@ function renderForm(){
     h+='<td class="actions"><button class="btn btn-danger" onclick="window._piRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<div class="totals-summary"><div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:12px;">';
-  h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总件数':'Total Packages')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalPkgs||'—')+'</span></div>';
-  h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总重量':'Total Weight')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalWeight||'—')+'</span></div>';
-  h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总金额':'Total Invoice Value')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalInvoiceValue||'—')+'</span></div>';
-  h+='</div></div>';
-  h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:16px;">';
-  h+=lI(isZh?'总件数':'Total Packages',d.totalPkgs,'totalPkgs','');h+=lI(isZh?'总重量':'Total Weight',d.totalWeight,'totalWeight','');
-  h+=lI(isZh?'总金额':'Total Invoice Value',d.totalInvoiceValue,'totalInvoiceValue','');h+='</div></div>';
+  // 合计一律由明细自动汇总（2026-11 起移除"手动填写合计"的输入框）
+  var piQty=0,piAmt=0;
+  (d.items||[]).forEach(function(it){piQty+=parseFloat(it.qty)||0;piAmt+=parseFloat(it.totalAmount)||0;});
+  h+=totalsSummaryHtml([
+    {label:(isZh?'总数量':'Total Qty'),value:piQty>0?String(piQty):''},
+    {label:(isZh?'总金额':'Total Invoice Value')+(d.currency?' ('+d.currency+')':''),value:piAmt>0?piAmt.toFixed(2):''}
+  ]);
+  h+='</div>';
   // Declaration & Signature
   h+='<div class="section-card"><h3>'+fB(isZh?'声明与签名':'Declaration & Signature','')+'</h3>';
   h+='<div><div class="form-label">'+(isZh?'声明内容':'Declaration')+'</div><textarea class="input-field" rows="3" onchange="window._piSet(\'declaration\',this.value)">'+esc(d.declaration)+'</textarea></div>';
@@ -229,7 +229,7 @@ document.getElementById('theme-btn').onclick=function(){dark=!dark;setTheme(dark
 document.getElementById('btn-cancel-clear').onclick=function(){showClearConfirm=false;renderClearModal();};
 document.getElementById('btn-confirm-clear').onclick=function(){data=getDefaultDoc(DT);saveDocData(DT,data);showClearConfirm=false;renderClearModal();renderForm();renderPreview();};
 window._piSet=function(f,v){data[f]=v;saveDocData(DT,data);};
-window._piItem=function(idx,f,v){data.items[idx][f]=v;autoCalcItem(DT,data.items[idx]);saveDocData(DT,data);};
+window._piItem=function(idx,f,v){data.items[idx][f]=v;autoCalcItem(DT,data.items[idx]);saveDocData(DT,data);renderForm();};
 window._piAddItem=function(){data.items.push(getEmptyItem(DT));saveDocData(DT,data);renderForm();};
 window._piRemoveItem=function(idx){if(data.items.length>1){data.items.splice(idx,1);saveDocData(DT,data);renderForm();}};
 window._piRestore=function(id){var snaps=loadSnapshots(DT),s=snaps.find(function(x){return x.id===id;});if(s&&s.data){data=JSON.parse(JSON.stringify(s.data));saveDocData(DT,data);renderAll();}};
@@ -244,7 +244,6 @@ s.buyerName='Jane Smith';s.buyerCompany='ABC Trading LLC';s.buyerAddress='456 Fi
 s.proformaInvoiceNo='PI-2026-001';s.poNo='PO-2026-042';s.dateOfIssue='2026-05-01';s.validityPeriod='30 days';s.lCNo='LC-2026-789';s.waybillNo='AWB-123-456';s.currency='USD';s.paymentTerms='30% advance, 70% against B/L copy';s.countryOfExport='China';s.destinationCountry='USA';
 s.items=[{itemNo:'1',marks:'ABC/NYC',description:'Stainless Steel Water Bottle - 500ml',hsCode:'7323.93',qty:'500',unitOfMeasure:'pcs',unitPrice:'3.50',totalAmount:'1750.00'},
 {itemNo:'2',marks:'ABC/NYC',description:'Thermal Flask - 750ml',hsCode:'7323.93',qty:'200',unitOfMeasure:'pcs',unitPrice:'5.80',totalAmount:'1160.00'}];
-s.totalPkgs='70';s.totalWeight='340.00 kg';s.totalInvoiceValue='2910.00 USD';
 s.declaration='This proforma invoice is issued for the purpose of obtaining import license and/or opening L/C.';
 s.signatureName='John Wang';s.signatureTitle='Export Manager';s.signatureDate='2026-05-01';
 data=s;saveDocData(DT,data);renderAll();}

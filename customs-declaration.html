@@ -147,10 +147,14 @@ function renderForm(){
     h+='<td class="actions"><button class="btn btn-danger" onclick="window._cdRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<div class="totals-summary"><div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:12px;">';
-  h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总价值':'Total Value')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalValue||'—')+'</span></div>';
-  h+='<div><span style="font-size:12px;color:#6b7280;">'+(isZh?'总重量':'Total Weight')+'</span><br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">'+(d.totalWeight||'—')+'</span></div>';
-  h+='</div></div></div>';
+  // 合计一律由明细自动汇总（2026-11 起移除"手动填写合计"，报关单按数量与总价汇总）
+  var cdQty=0,cdVal=0;
+  (d.items||[]).forEach(function(it){cdQty+=parseFloat(it.quantity)||0;cdVal+=parseFloat(it.totalAmount)||0;});
+  h+=totalsSummaryHtml([
+    {label:(isZh?'总数量':'Total Qty'),value:cdQty>0?String(cdQty):''},
+    {label:(isZh?'总价值':'Total Value')+(d.currency?' ('+d.currency+')':''),value:cdVal>0?cdVal.toFixed(2):''}
+  ]);
+  h+='</div>';
   h+='<div class="section-card"><h3>'+fB(isZh?'声明与签署':'Declaration & Signature','')+'</h3>';
   h+='<div><div class="form-label">'+(isZh?'声明内容':'Declaration')+'</div><textarea class="input-field" rows="2" onchange="window._cdSet(\'declaration\',this.value)">'+esc(d.declaration)+'</textarea></div>';
   h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:12px;">';
@@ -202,7 +206,7 @@ document.getElementById('theme-btn').onclick=function(){dark=!dark;setTheme(dark
 document.getElementById('btn-cancel-clear').onclick=function(){showClearConfirm=false;renderClearModal();};
 document.getElementById('btn-confirm-clear').onclick=function(){data=getDefaultDoc(DT);saveDocData(DT,data);showClearConfirm=false;renderClearModal();renderForm();renderPreview();};
 window._cdSet=function(f,v){data[f]=v;saveDocData(DT,data);};
-window._cdItem=function(idx,f,v){data.items[idx][f]=v;saveDocData(DT,data);};
+window._cdItem=function(idx,f,v){data.items[idx][f]=v;autoCalcItem(DT,data.items[idx]);saveDocData(DT,data);renderForm();};
 window._cdAddItem=function(){data.items.push(getEmptyItem(DT));saveDocData(DT,data);renderForm();};
 window._cdRemoveItem=function(idx){if(data.items.length>1){data.items.splice(idx,1);saveDocData(DT,data);renderForm();}};
 window._cdRestore=function(id){var snaps=loadSnapshots(DT),s=snaps.find(function(x){return x.id===id;});if(s&&s.data){data=JSON.parse(JSON.stringify(s.data));saveDocData(DT,data);renderAll();}};
@@ -216,7 +220,7 @@ s.contractNo='SC-2026-001';s.invoiceNo='INV-2026-001';s.blNo='BL-2026-001';s.dat
 s.transportMode='Sea';s.vessel='COSCO SHANGHAI';s.currency='USD';s.paymentTerms='T/T';
 s.items=[{itemNo:'1',hsCode:'7323.93',description:'Stainless Steel Water Bottle',specification:'500ml',quantity:'500',unitOfMeasure:'pcs',unitPrice:'3.50',totalAmount:'1750.00',originCountry:'China',destinationCountry:'USA'},
 {itemNo:'2',hsCode:'7323.93',description:'Thermal Flask',specification:'750ml',quantity:'200',unitOfMeasure:'pcs',unitPrice:'5.80',totalAmount:'1160.00',originCountry:'China',destinationCountry:'USA'}];
-s.totalValue='2910.00 USD';s.totalWeight='235.00 KG';s.declaration='I hereby declare that the information provided is true and accurate.';
+s.declaration='I hereby declare that the information provided is true and accurate.';
 s.declarantSignature='Zhang Wei';s.signatureDate='2026-05-10';
 data=s;saveDocData(DT,data);renderAll();}
 init();

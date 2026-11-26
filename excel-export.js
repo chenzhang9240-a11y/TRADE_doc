@@ -234,7 +234,7 @@ function _renderCommercialInvoice(wb, data) {
     total += parseFloat(it.totalValue) || 0;
   });
   R = _excTotalRow(ws, R, C, 'TOTAL / 合计', 6, 12);
-  if (d.totalInvoiceValue) ws.getCell(R-1, 12).value = d.totalInvoiceValue;
+  ws.getCell(R-1, 12).value = total.toFixed(2);
   R++; // blank
 
   // Signature
@@ -412,18 +412,25 @@ function _renderPackingList(wb, data) {
     R = _excDataRow(ws, R, PL_COL_DEFS, it, idx);
   });
 
-  // Totals
-  if (d.totalPkgs || d.totalNetWeight || d.totalGrossWeight || d.totalMeasurement) {
+  // Totals —— 一律按明细自动汇总（2026-11 起不再读手填合计）
+  var _plPkgs = 0, _plNw = 0, _plGw = 0, _plMeas = 0;
+  (d.items||[]).forEach(function(it) {
+    _plPkgs += parseFloat(it.noOfPkgs) || 0;
+    _plNw += parseFloat(it.netWeight) || 0;
+    _plGw += parseFloat(it.grossWeight) || 0;
+    _plMeas += parseFloat(it.measurement) || 0;
+  });
+  if (_plPkgs || _plNw || _plGw || _plMeas) {
     ws.mergeCells(R, 1, R, C);
     ws.getCell(R, 1).value = 'TOTAL / 合计';
     ws.getCell(R, 1).font = { bold:true, size:11, name:'Arial' };
     R++;
     ws.mergeCells(R, 1, R, C);
     var parts = [];
-    if (d.totalPkgs) parts.push('Pkgs: ' + d.totalPkgs);
-    if (d.totalNetWeight) parts.push('N.W: ' + d.totalNetWeight + ' KG');
-    if (d.totalGrossWeight) parts.push('G.W: ' + d.totalGrossWeight + ' KG');
-    if (d.totalMeasurement) parts.push('Meas: ' + d.totalMeasurement + ' CBM');
+    if (_plPkgs) parts.push('Pkgs: ' + _plPkgs);
+    if (_plNw) parts.push('N.W: ' + _plNw.toFixed(2) + ' KG');
+    if (_plGw) parts.push('G.W: ' + _plGw.toFixed(2) + ' KG');
+    if (_plMeas) parts.push('Meas: ' + _plMeas.toFixed(2) + ' CBM');
     ws.getCell(R, 1).value = parts.join('  |  ');
     ws.getCell(R, 1).font = { size:10, name:'Arial' };
     R += 2;
@@ -547,7 +554,7 @@ function _renderTradeContract(wb, data) {
     totalAmt += parseFloat(it.totalAmount) || 0;
   });
   R = _excTotalRow(ws, R, C, 'TOTAL / 总价', 3, 7);
-  ws.getCell(R-1, 7).value = (d.totalAmount || totalAmt.toFixed(2));
+  ws.getCell(R-1, 7).value = totalAmt.toFixed(2);
   R++;
 
   // 2. Shipping Terms
@@ -786,13 +793,19 @@ function _renderBillOfLading(wb, data) {
     R++;
   });
 
-  // Total row
+  // Total row —— 按明细自动汇总（2026-11 起不再读手填合计）
+  var _blPkgs = 0, _blGw = 0, _blMeas = 0;
+  (d.items||[]).forEach(function(it) {
+    _blPkgs += parseFloat(it.numberOfPkgs) || 0;
+    _blGw += parseFloat(it.grossWeight) || 0;
+    _blMeas += parseFloat(it.measurement) || 0;
+  });
   var tr = ws.getRow(R);
   [ { c1:1, c2:4, v:'TOTAL / 合计:', a:_excRgt, b:true },
-    { c1:5, c2:6, v:(d.totalPkgs||'') + ' ' + ((d.items&&d.items[0]&&d.items[0].packagingType)||'PKGS'), a:_excCtr, b:true },
+    { c1:5, c2:6, v:(_blPkgs||'') + ' ' + ((d.items&&d.items[0]&&d.items[0].packagingType)||'PKGS'), a:_excCtr, b:true },
     { c1:7, c2:9, v:'', a:_excCtr, b:false },
-    { c1:10, c2:11, v:d.totalGrossWeight||'', a:_excRgt, b:true },
-    { c1:C, c2:C, v:d.totalMeasurement||'', a:_excRgt, b:true }
+    { c1:10, c2:11, v:(_blGw?_blGw.toFixed(2)+' KG':''), a:_excRgt, b:true },
+    { c1:C, c2:C, v:(_blMeas?_blMeas.toFixed(3)+' CBM':''), a:_excRgt, b:true }
   ].forEach(function(g) {
     ws.mergeCells(R, g.c1, R, g.c2);
     var c = tr.getCell(g.c1);

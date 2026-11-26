@@ -249,11 +249,15 @@ function renderForm(){
   var totalNetWCalc=_cplItems.reduce(function(s,it){return s+(parseFloat(it.totalNetWeight)||0);},0);
   var totalGrossWCalc=_cplItems.reduce(function(s,it){return s+(parseFloat(it.totalGrossWeight)||0);},0);
   var totalMeasCalc=_cplItems.reduce(function(s,it){return s+(parseFloat(it.measurementCBM)||0);},0);
-  h+='<div class="section-card"><h3>'+fB(isZh?'汇总与签署':'Totals & Signature','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));">';
-  if(isFld('totals.totalPkgs'))h+=lI(isZh?'总件数':'Total Packages',d.totalPkgs||totalPkgsCalc,'totalPkgs','');
-  if(isFld('totals.totalNetWeight'))h+=lI(isZh?'总净重':'Total Net Weight',d.totalNetWeight||totalNetWCalc,'totalNetWeight','');
-  if(isFld('totals.totalGrossWeight'))h+=lI(isZh?'总毛重':'Total Gross Weight',d.totalGrossWeight||totalGrossWCalc,'totalGrossWeight','');
-  if(isFld('totals.totalMeasurement'))h+=lI(isZh?'总体积':'Total Measurement',d.totalMeasurement||totalMeasCalc,'totalMeasurement','');
+  h+='<div class="section-card"><h3>'+fB(isZh?'汇总与签署':'Totals & Signature','')+'</h3>';
+  // 合计一律由明细自动汇总（2026-11 起移除"手动填写合计"的输入框）
+  var cplRows=[];
+  if(isFld('totals.totalPkgs'))cplRows.push({label:(isZh?'总件数':'Total Packages'),value:totalPkgsCalc>0?String(totalPkgsCalc):''});
+  if(isFld('totals.totalNetWeight'))cplRows.push({label:(isZh?'总净重':'Total Net Weight')+' (kg)',value:totalNetWCalc>0?totalNetWCalc.toFixed(2):''});
+  if(isFld('totals.totalGrossWeight'))cplRows.push({label:(isZh?'总毛重':'Total Gross Weight')+' (kg)',value:totalGrossWCalc>0?totalGrossWCalc.toFixed(2):''});
+  if(isFld('totals.totalMeasurement'))cplRows.push({label:(isZh?'总体积':'Total Measurement'),value:totalMeasCalc>0?totalMeasCalc.toFixed(3)+' CBM':''});
+  h+=totalsSummaryHtml(cplRows);
+  h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));">';
   if(isFld('remarks.text'))h+='</div><div style="margin-top:12px;"><div class="form-label">'+(isZh?'装箱备注':'Packing Remarks')+'</div><textarea class="input-field" rows="2" onchange="window._plSet(\'packingRemarks\',this.value)">'+esc(d.packingRemarks)+'</textarea></div>';
   h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:12px;">';
   if(isFld('signature.name'))h+=lI(isZh?'制单人':'Prepared By',d.preparerName,'preparerName','');
@@ -357,13 +361,13 @@ function renderPreview(){
         h+='<td class="text-left font-bold">'+tr2('TOTAL','合计')+':</td>';
         _labelPlaced=true;
       }else if(c.field==='numberOfPkgs'){
-        h+='<td class="font-bold">'+(d.totalPkgs||totalPkgsCalc||'—')+'</td>';
+        h+='<td class="font-bold">'+(totalPkgsCalc>0?totalPkgsCalc:'—')+'</td>';
       }else if(c.field==='totalNetWeight'){
-        h+='<td class="font-bold">'+(d.totalNetWeight||totalNetW.toFixed(2))+'</td>';
+        h+='<td class="font-bold">'+(totalNetW>0?totalNetW.toFixed(2):'—')+'</td>';
       }else if(c.field==='totalGrossWeight'){
-        h+='<td class="font-bold">'+(d.totalGrossWeight||totalGrossW.toFixed(2))+'</td>';
+        h+='<td class="font-bold">'+(totalGrossW>0?totalGrossW.toFixed(2):'—')+'</td>';
       }else if(c.field==='measurementCBM'){
-        h+='<td class="font-bold">'+(d.totalMeasurement||totalMeasCalc||'—')+'</td>';
+        h+='<td class="font-bold">'+(totalMeasCalc>0?totalMeasCalc.toFixed(3)+' CBM':'—')+'</td>';
       }else{
         h+='<td></td>';
       }
@@ -427,7 +431,6 @@ s.vessel='COSCO SHANGHAI';s.portOfLoading='Shanghai';s.portOfDischarge='New York
 s.containerNo='CNTR-2026-001';s.sealNo='SEAL-SH-2026-001';
 s.items=[{description:'Stainless Steel Water Bottle',specification:'500ml',numberOfPkgs:'50',typeOfPackaging:'CTN',qtyPerPkg:'10',totalQty:'500',unitOfMeasure:'pcs',netWeightPerPkg:'3.00',grossWeightPerPkg:'3.50',totalNetWeight:'150.00',totalGrossWeight:'175.00',dimensionL:'60',dimensionW:'40',dimensionH:'35',measurementCBM:'0.08'},
 {description:'Thermal Flask',specification:'750ml',numberOfPkgs:'40',typeOfPackaging:'CTN',qtyPerPkg:'5',totalQty:'200',unitOfMeasure:'pcs',netWeightPerPkg:'4.00',grossWeightPerPkg:'4.25',totalNetWeight:'160.00',totalGrossWeight:'170.00',dimensionL:'60',dimensionW:'40',dimensionH:'40',measurementCBM:'0.10'}];
-s.totalPkgs='90';s.totalNetWeight='310.00';s.totalGrossWeight='345.00';s.totalMeasurement='0.18';
 s.packingRemarks='Pallets: 2 standard export pallets. Handle with care.';
 s.preparerName='Li Mei';s.preparerTitle='Shipping Coordinator';s.signatureDate='2026-05-10';
 data=s;saveDocData(DT,data);renderAll();}

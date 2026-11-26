@@ -834,7 +834,9 @@ function autoCalcItem(dt, item) {
       break;
     case 'proforma_invoice':
     case 'trade_contract':
+    case 'customs_declaration':
       if (item.qty && item.unitPrice) item.totalAmount = (parseFloat(item.qty) * parseFloat(item.unitPrice) || 0).toFixed(2);
+      if (item.quantity && item.unitPrice) item.totalAmount = (parseFloat(item.quantity) * parseFloat(item.unitPrice) || 0).toFixed(2);
       break;
     case 'commercial_packing_list':
       item.totalQty = ((parseFloat(item.qtyPerPkg)||0) * (parseFloat(item.numberOfPkgs)||0)).toFixed(0);
@@ -847,6 +849,25 @@ function autoCalcItem(dt, item) {
   }
 }
 
+
+// ===== Read-only Totals Summary =====
+// 所有单证的合计都由明细自动汇总，页面上不再提供"手动填写合计"的输入框。
+// rows: [{ label: '总件数', value: 80 }, ...]；value 为空时显示 —
+function totalsSummaryHtml(rows, title) {
+  var isZh = (typeof lang !== 'undefined' && lang === 'zh');
+  var h = '<div class="totals-summary">';
+  h += '<div style="font-size:13px;font-weight:700;color:#4a0e4e;margin-bottom:10px;">'
+    + (title || (isZh ? '合计 / Totals' : 'Totals')) + '</div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:12px;">';
+  (rows || []).forEach(function (r) {
+    if (!r) return;
+    var v = (r.value === '' || r.value == null) ? '—' : r.value;
+    h += '<div><span style="font-size:12px;color:#6b7280;">' + esc(String(r.label)) + '</span>'
+      + '<br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">' + esc(String(v)) + '</span></div>';
+  });
+  h += '</div></div>';
+  return h;
+}
 
 // ===== Export Pre-flight Check =====
 // 导出前自检钩子：页面用 registerExportValidator(dt, fn) 注册，fn(data) 返回问题描述数组。

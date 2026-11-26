@@ -204,7 +204,7 @@ var CI_DEFAULT_FIELDS = {
   'currency': true,
   'items.marks': 'required', 'items.pkgs': true, 'items.description': 'required', 'items.qty': 'required', 'items.unit': 'required', 'items.unitValue': 'required', 'items.total': 'required',
   'items.packaging': true, 'items.origin': true, 'items.hsCode': true, 'items.weight': true,
-  'totals.packages': true, 'totals.weight': true, 'totals.subtotal': true, 'totals.invoiceValue': true, 'totals.manualOverride': true,
+  'totals.packages': true, 'totals.qty': true, 'totals.weight': true, 'totals.invoiceValue': true,
   'declaration.footerNote': 'required', 'declaration.text': 'required', 'declaration.signatureName': true, 'declaration.title': true, 'declaration.date': true
 };
 
@@ -242,10 +242,9 @@ var CI_FIELD_META = {
   'items.hsCode': { label: 'HS CODE', labelCn: 'HS编码', section: 'items' },
   'items.weight': { label: 'WEIGHT', labelCn: '重量', section: 'items' },
   'totals.packages': { label: 'Total Packages', labelCn: '总件数', section: 'totals' },
+  'totals.qty': { label: 'Total Qty', labelCn: '总数量', section: 'totals' },
   'totals.weight': { label: 'Total Weight', labelCn: '总重量', section: 'totals' },
-  'totals.subtotal': { label: 'Subtotal', labelCn: '小计', section: 'totals' },
   'totals.invoiceValue': { label: 'Total Invoice Value', labelCn: '总货值', section: 'totals' },
-  'totals.manualOverride': { label: 'Manual Override Fields', labelCn: '手动覆盖字段', section: 'totals' },
   'declaration.footerNote': { label: 'Footer Note', labelCn: '底部备注', section: 'declaration' },
   'declaration.text': { label: 'Declaration', labelCn: '声明', section: 'declaration' },
   'declaration.signatureName': { label: 'Signature Name', labelCn: '签名姓名', section: 'declaration' },
@@ -337,6 +336,7 @@ function renderForm() {
   var subtotal = d.items.reduce(function(s, it) { return s + (parseFloat(it.totalValue) || 0); }, 0);
   var totalPkgs = d.items.reduce(function(s, it) { return s + (parseFloat(it.noOfPkgs) || 0); }, 0);
   var totalWeight = d.items.reduce(function(s, it) { return s + (parseFloat(it.weight) || 0); }, 0);
+  var totalQty = d.items.reduce(function(s, it) { return s + (parseFloat(it.qty) || 0); }, 0);
 
   function set(field, value) {
     data[field] = value;
@@ -540,50 +540,14 @@ function renderForm() {
   html += '</div>';
   }
 
-  // Totals —— 表单里的合计一律显示「明细实时累加」。
-  // 手动覆盖值不再顶替合计（旧实现是 d.totalXxx || 实时值，一旦加载示例写入覆盖值，
-  // 后面怎么改明细合计都不动，用户会以为"没有合计"），改成在旁边标注并给一键清除入口。
-  if (isFld('totals.packages') || isFld('totals.weight') || isFld('totals.subtotal') || isFld('totals.invoiceValue')) {
-  var ovDiff = function (raw, live) {
-    var n = parseFloat(raw);
-    if (raw === '' || raw == null || isNaN(n)) return null;
-    return Math.abs(n - live) > 0.009 ? n : null;
-  };
-  var totCell = function (label, liveText, ovValue, ovField) {
-    var cell = '<div><span style="font-size:12px;color:#6b7280;">' + label + '</span>'
-      + '<br><span style="font-size:18px;font-weight:700;color:#4a0e4e;">' + liveText + '</span>';
-    if (ovValue !== null && ovField) {
-      cell += '<div style="font-size:11px;color:#b45309;margin-top:2px;">⚠ ' + (isZh ? '覆盖值 ' : 'override ') + ovValue
-        + ' <a href="#" onclick="window._ciClearOverride(\'' + ovField + '\');return false;" style="color:#b45309;text-decoration:underline;">'
-        + (isZh ? '用明细合计' : 'use line-item sum') + '</a></div>';
-    }
-    return cell + '</div>';
-  };
-  html += '<div class="totals-summary">';
-  html += '<div style="font-size:13px;font-weight:700;color:#4a0e4e;margin-bottom:10px;">' + (isZh ? '合计 / Totals' : 'Totals') + '</div>';
-  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:12px;">';
-  if (isFld('totals.packages')) {
-  html += totCell((isZh ? '总件数' : 'Total Packages'), (totalPkgs > 0 ? totalPkgs.toFixed(0) : '—'), ovDiff(d.totalPkgs, totalPkgs), 'totalPkgs');
-  }
-  if (isFld('totals.weight')) {
-  html += totCell((isZh ? '总重量(kg)' : 'Total Weight (kg)'), (totalWeight > 0 ? totalWeight.toFixed(2) : '—'), ovDiff(d.totalWeight, totalWeight), 'totalWeight');
-  }
-  if (isFld('totals.subtotal')) {
-  html += totCell((isZh ? '小计' : 'Subtotal') + ' (' + d.currency + ')', (subtotal > 0 ? subtotal.toFixed(2) : '—'), null, '');
-  }
-  if (isFld('totals.invoiceValue')) {
-  html += totCell((isZh ? '总货值' : 'Total Invoice Value') + ' (' + d.currency + ')', (subtotal > 0 ? subtotal.toFixed(2) : '—'), ovDiff(d.totalInvoiceValue, subtotal), 'totalInvoiceValue');
-  }
-  html += '</div></div>';
-  }
-
-  // Extra totals fields
-  if (isFld('totals.manualOverride')) {
-  html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));margin-top:16px;">';
-  html += labelInput(isZh ? '总件数(手动)' : 'Total Packages (manual)', d.totalPkgs, 'totalPkgs', '');
-  html += labelInput(isZh ? '总重量(手动)' : 'Total Weight (manual)', d.totalWeight, 'totalWeight', '');
-  html += labelInput(isZh ? '总货值(手动)' : 'Total Invoice Value (manual)', d.totalInvoiceValue, 'totalInvoiceValue', '');
-  html += '</div>';
+  // Totals —— 全部由明细自动汇总（2026-11 起移除"手动填写合计"的输入框）
+  if (isFld('totals.packages') || isFld('totals.qty') || isFld('totals.weight') || isFld('totals.invoiceValue')) {
+  var totRows = [];
+  if (isFld('totals.packages')) totRows.push({ label: (isZh ? '总件数' : 'Total Packages'), value: totalPkgs > 0 ? totalPkgs.toFixed(0) : '' });
+  if (isFld('totals.qty')) totRows.push({ label: (isZh ? '总数量' : 'Total Qty'), value: totalQty > 0 ? String(totalQty) : '' });
+  if (isFld('totals.weight')) totRows.push({ label: (isZh ? '总重量(kg)' : 'Total Weight (kg)'), value: totalWeight > 0 ? totalWeight.toFixed(2) : '' });
+  if (isFld('totals.invoiceValue')) totRows.push({ label: (isZh ? '总货值' : 'Total Invoice Value') + ' (' + d.currency + ')', value: subtotal > 0 ? subtotal.toFixed(2) : '' });
+  html += totalsSummaryHtml(totRows);
   }
 
   // Declaration & Signature
@@ -670,8 +634,6 @@ function renderPreview() {
   var totalPkgs = d.items.reduce(function(s, it) { return s + (parseFloat(it.noOfPkgs) || 0); }, 0);
   var totalWeight = d.items.reduce(function(s, it) { return s + (parseFloat(it.weight) || 0); }, 0);
   var totalQty = d.items.reduce(function(s, it) { return s + (parseFloat(it.qty) || 0); }, 0);
-  var displayTotalPkgs = d.totalPkgs || (totalPkgs > 0 ? totalPkgs.toFixed(0) : '');
-  var displayTotalWeight = d.totalWeight || (totalWeight > 0 ? totalWeight.toFixed(2) : '');
 
   var reasonMap = {
     commercial: isZhPreview ? '商业' : 'Commercial',
@@ -789,16 +751,15 @@ function renderPreview() {
         // First data column (MARKS area) — show TOTAL: left-aligned
         html += '<td class="text-left font-bold">' + tr('TOTAL', '合计') + ':</td>';
       } else if (c.field === 'noOfPkgs') {
-        // 与重量/金额保持同一口径：手动覆盖值优先，否则用实时累加
-        html += '<td class="font-bold">' + (displayTotalPkgs || '—') + '</td>';
+        html += '<td class="font-bold">' + (totalPkgs > 0 ? totalPkgs.toFixed(0) : '—') + '</td>';
       } else if (c.field === 'qty') {
         html += '<td class="font-bold">' + totalQty + '</td>';
       } else if (c.field === 'weight') {
-        html += '<td class="font-bold">' + (displayTotalWeight || '—') + '</td>';
+        html += '<td class="font-bold">' + (totalWeight > 0 ? totalWeight.toFixed(2) : '—') + '</td>';
       } else if (c.field === 'unitValue') {
         html += '<td></td>';
       } else if (c.field === 'totalValue') {
-        html += '<td class="text-right font-bold">' + (d.totalInvoiceValue || invoiceTotal.toFixed(2)) + ' ' + d.currency + '</td>';
+        html += '<td class="text-right font-bold">' + invoiceTotal.toFixed(2) + ' ' + d.currency + '</td>';
       } else {
         html += '<td></td>';
       }
@@ -807,25 +768,8 @@ function renderPreview() {
   }
   html += '</tbody></table>';
 
-  // 合计不一致警告：手动锁定值（d.totalInvoiceValue）优先于明细累加时，
-  // 必须让用户看见差额，并提供一键回到明细合计的入口。
-  var lockedValue = parseFloat(d.totalInvoiceValue);
-  if (d.totalInvoiceValue !== '' && d.totalInvoiceValue != null && !isNaN(lockedValue)
-      && Math.abs(lockedValue - invoiceTotal) > 0.009) {
-    var diffValue = Math.abs(lockedValue - invoiceTotal).toFixed(2);
-    html += '<div class="total-mismatch" style="margin-top:8px;padding:8px 10px;border:1px solid #f59e0b;'
-      + 'background:#fffbeb;border-radius:6px;font-size:11px;color:#92400e;line-height:1.6;">'
-      + (isZhPreview
-        ? '⚠ 合计已手动锁定为 <strong>' + lockedValue.toFixed(2) + ' ' + esc(d.currency) + '</strong>，'
-          + '与明细合计 <strong>' + invoiceTotal.toFixed(2) + ' ' + esc(d.currency) + '</strong> 不一致（差额 ' + diffValue + '）。'
-        : '⚠ Total is manually locked to <strong>' + lockedValue.toFixed(2) + ' ' + esc(d.currency) + '</strong>, '
-          + 'which differs from the line-item sum <strong>' + invoiceTotal.toFixed(2) + ' ' + esc(d.currency) + '</strong> (diff ' + diffValue + ').')
-      + ' <a href="#" onclick="window._ciSyncTotals();return false;" style="color:#b45309;text-decoration:underline;">'
-      + (isZhPreview ? '用明细合计' : 'Use line-item total') + '</a></div>';
-  }
-
   // SAY TOTAL — auto-generated from currency and total amount
-  var sayTotalAmount = parseFloat(d.totalInvoiceValue || invoiceTotal);
+  var sayTotalAmount = invoiceTotal;
   var sayCurrency = d.currency || '';
   if (sayTotalAmount > 0 && sayCurrency) {
     var currName = CURRENCY_WORDS[sayCurrency] || sayCurrency + ' DOLLARS';
@@ -927,8 +871,6 @@ document.getElementById('btn-confirm-clear').onclick = function() {
 window._ciSet = function(field, value) {
   data[field] = value;
   saveDocData(DT, data);
-  // 三个"手动覆盖"字段会改变合计块的覆盖提示，改完要刷新合计块
-  if (field === 'totalPkgs' || field === 'totalWeight' || field === 'totalInvoiceValue') renderForm();
 };
 window._ciItem = function(idx, field, value) {
   data.items[idx][field] = value;
@@ -948,41 +890,6 @@ window._ciRemoveItem = function(idx) {
     renderForm();
   }
 };
-// 清空某个"手动覆盖"值：表单合计块里的「用明细合计」链接走这里
-window._ciClearOverride = function(field) {
-  if (!field) return;
-  data[field] = '';
-  saveDocData(DT, data);
-  renderForm();
-  var panel = document.querySelector('.tab-panel.active');
-  if (panel && panel.id === 'panel-preview') renderPreview();
-};
-// 一键清空"手动锁定"的总货值，让预览里的合计回到明细累加
-window._ciSyncTotals = function() {
-  window._ciClearOverride('totalInvoiceValue');
-  renderPreview();
-};
-
-// 导出前自检：合计与明细不一致时拦一下，避免错误金额的单证被静默导出去
-registerExportValidator('commercial_invoice', function(d) {
-  var issues = [];
-  var live = (d.items || []).reduce(function(s, it) { return s + (parseFloat(it.totalValue) || 0); }, 0);
-  var lockedRaw = d.totalInvoiceValue;
-  var locked = parseFloat(lockedRaw);
-  if (lockedRaw !== '' && lockedRaw != null && !isNaN(locked) && Math.abs(locked - live) > 0.009) {
-    var cur = d.currency || '';
-    var isZhNow = getLang() === 'zh';
-    issues.push(isZhNow
-      ? '合计金额与明细不一致：单证合计 ' + locked.toFixed(2) + ' ' + cur
-        + '，明细合计 ' + live.toFixed(2) + ' ' + cur
-        + '（差额 ' + Math.abs(locked - live).toFixed(2) + '）。'
-        + '可清空「汇总 → 总货值」或点预览里的「用明细合计」。'
-      : 'Document total ' + locked.toFixed(2) + ' ' + cur
-        + ' does not match the line-item sum ' + live.toFixed(2) + ' ' + cur
-        + ' (diff ' + Math.abs(locked - live).toFixed(2) + ').');
-  }
-  return issues;
-});
 window._ciRestore = function(id) {
   var snaps = loadSnapshots(DT);
   var snap = snaps.find(function(s) { return s.id === id; });
@@ -1067,9 +974,6 @@ function loadSample() {
     { marks:'ABC/NYC', noOfPkgs:'20', typeOfPackaging:'Carton', countryOfOrigin:'China', description:lang === 'zh' ? '保温杯 - 750ml\n双层真空设计' : 'Thermal Flask - 750ml\nDouble wall vacuum design', hsCode:'7323.93', qty:'200', unitOfMeasure:'pcs', weight:'80.00', unitValue:'5.20', totalValue:'1040.00' },
     { marks:'ABC/NYC', noOfPkgs:'10', typeOfPackaging:'Pallet', countryOfOrigin:'China', description:lang === 'zh' ? '餐盒套装 - 3件\nPP材质，可微波' : 'Lunch Box Set - 3pcs\nPP material, microwave safe', hsCode:'3924.10', qty:'100', unitOfMeasure:'sets', weight:'60.00', unitValue:'2.80', totalValue:'280.00' },
   ];
-  sample.totalPkgs = '80';
-  sample.totalWeight = '265.00';
-  sample.totalInvoiceValue = '3070.00';
   sample.signatureName = lang === 'zh' ? '张明' : 'Ming Zhang';
   sample.signatureTitle = 'Export Manager';
   sample.signatureDate = '2026-05-15';
