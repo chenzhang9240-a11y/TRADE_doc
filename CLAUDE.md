@@ -237,6 +237,8 @@ function renderAll() {
 
 页面**不覆盖** `renderAll()`，只提供 `renderForm()` / `renderPreview()` / `renderHistory()` 三个函数（以及模板页面额外的 `renderTmplBar()` / `renderTmplModal()`）。
 
+> **标签页统一走 `switchTab(tab)`**：`renderTabs()` 绑定的 onclick 调用 `switchTab()`，后者在切到 preview/history 时会强制 `renderPreview()` / `renderHistory()`。**不要**再写「只切 class」的独立处理器——2026-11 之前 `renderTabs` 自己复制了一份只切 class 的逻辑，导致点标签页看到旧预览、而导出抓的正是这份旧 DOM。
+
 ### 模板系统包装函数（4 个 wrapper 调用 common.js 共享函数）
 ```javascript
 function renderTmplBar()     { tmplRenderBar(DT, XXX_DEFAULT_FIELDS); }
@@ -518,16 +520,28 @@ function renderPreview() {
 
 `html2pdf.bundle.min.js` 是**本地文件**，不是 CDN，页面通过 `<script src="html2pdf.bundle.min.js">` 引入。
 
+### 导出前自检（2026-11 新增）
+
+```javascript
+registerExportValidator(dt, fn)   // 页面注册：fn(data) 返回问题描述数组
+collectExportIssues(dt, data)     // 取出未解决问题
+confirmExportIssues(dt, data)     // 有问题时 confirm 让用户确认；返回 false 则应中止导出
+```
+
+- `doExportPdf()` 与 `doExportExcel()` 都会先调用 `confirmExportIssues()`，避免「PDF 被拦、Excel 照样导出错数据」。
+- 目前只有 `commercial_invoice` 注册了校验器（合计与明细不一致时拦截），其他单证如需校验按同样方式注册。
+- ⚠ `doExportPdf()` 的顺序是**先 `switchTab('preview')` 重渲染、再取 `#preview-content`**；先取元素会拿到被替换掉的游离节点，导出空白或旧内容。
+
 ### Excel 导出
 - `excel-export.js` 导出 `doExportExcel(dt, data)`（第 1417 行），内部 `switch(dt)` 分派到 19 个 `_renderXxx(wb, data)` 渲染器（商业发票、报价单、装箱单、合同、提单、成本估算、SLI 等各一份）
 - 依赖 `exceljs@4.4.0`（`cdn.jsdelivr.net` 动态加载，`ensureExcelJs()` 兜底），离线时降级提示
 - 每个单证页面有 `#btn-excel` 和 `#btn-excel-preview` 两个按钮，均绑定 `doExportExcel(DT, data)`
 - 新增单证页面时，必须同时补一个 `_renderXxx` 和 `switch` 分支，否则导出落到 `default` 的兜底逻辑
 
-### 备份 / 恢复（已定义，未接入 UI）
-- `backupTRADE_docData()`（common.js:1450）：把整个 localStorage 导出为 `tradekit_backup_YYYY-MM-DD.json`
+### 备份 / 恢复
+- `backupTRADE_docData()`（common.js:1450）：把整个 localStorage 导出为 `TRADE_doc_backup_YYYY-MM-DD.json`（2026-11 由 `tradekit_` 前缀改名）
 - `restoreTRADE_docData(file)`（common.js:1472）：确认后 `localStorage.clear()` 再全量写入，最后 `location.reload()`
-- ⚠ 两个函数**没有任何页面调用**，属于预留能力；要启用需自行在页面加按钮和 `<input type="file">`
+- 首页「快速操作 → 导出数据」已接入 `backupTRADE_docData()`；`restoreTRADE_docData()` **仍无页面调用**，要启用需自行加 `<input type="file">`
 
 ### 首页工作台（index.html）
 - `getDashboardStats()`（common.js:1504）：统计文档数、本月生成数、模板数、本月导出数
@@ -582,8 +596,15 @@ function renderPreview() {
 | `deleteTmpl(dt, id, defaultFields)` | 删除模板（跳过 `builtIn`） |
 | `tmplRenderBar(dt, defaultFields)` | 渲染模板工具栏 |
 | `tmplRenderModal(dt, fieldMeta, sections, sectionLabels, defaultFields, sectionFilter)` | 渲染配置弹窗 |
-| `tmplSaveFromModal(dt, defaultFields)` | 从弹窗保存（跳过 `builtIn`） |
+| `tmplSaveFromModal(dt, defaultFields)` | 从弹窗保存；内置模板改为引导「另存为新模板」 |
 | `tmplSetupEvents(dt, defaultFields, tmplConfig)` | 绑定模板事件 |
+| `tmplAskName(defaultValue, opts)` | 页面内命名弹窗（替代 `window.prompt`），返回 `Promise<string\|null>` |
+| `tmplCollectFields(tmpl, defaultFields)` | 合并「模板字段 + 弹窗当前勾选」（弹窗未打开时不读 DOM，避免读到残影） |
+| `tmplSaveAsNewFromModal(dt, tmpl, defaultFields, previewLang)` | 内置模板保存时的「另存为新模板」流程 |
+
+> **内置模板（`builtIn: true`）是只读的**：`tmplSaveFromModal()` 遇到 builtIn 会引导另存为新模板，不再静默忽略；`migrateTmplData()` 只补缺失字段、不覆盖已有值（旧实现会把 builtIn 重置回默认值，导致「保存成功 → 刷新就回滚」）。
+> **新建模板继承当前模板字段**：`btn-tmpl-new` 用当前模板的 `fields` 作为初始值（旧实现把所有非必填置 `false`，新建后表单只剩必填项）。
+> **注意 `bill-of-lading.html` / `trade-contract.html`** 的模板工具栏与保存是页面内自定义实现，仍走 `_saveCurrTmpl()` / `_doSaveTmplFromModal()`，行为与 common.js 这套不同。
 
 ---
 
@@ -718,8 +739,9 @@ function esc(str) {
 - `data` 对象属性：`data.shipperCompany`（camelCase）
 - **两者不同！** 模板 `isFld('shipper.company')` 控制显示，但表单输入用 `_ciSet('shipperCompany', value)`
 
-### 3. 内置模板字段保存保护
-`tmplSaveFromModal()` 在 common.js 中跳过 `builtIn: true` 模板的字段保存。这是设计行为，**不是 bug**。
+### 3. 内置模板是只读的
+`tmplSaveFromModal()` 遇到 `builtIn: true` 的模板不会直接写入，而是弹出「另存为新模板」命名框；`migrateTmplData()` 只补缺失字段、不再把 builtIn 重置为默认值。这是设计行为，**不是 bug**。
+（2026-11 之前的行为是：CI 等页面静默跳过保存、BL/TC 写入后被下次 `init()` 回滚，两者都让用户以为「保存成功」却没生效。）
 
 ### 4. TC 和 BL 是特例
 - TC：模板系统但行为与 common.js 不同（无 builtIn 保护、无自动弹窗）
@@ -769,5 +791,8 @@ function esc(str) {
 | 2026-11-25 | 确认旧域名 `tradekit.treedeep.cn` 已随 `29cc46a` 下线：页面仅剩 `<!-- GoatCounter -->` 占位注释，canonical/hreflang/og:url 全部移除，域名已无法访问；README 中遗留的地址已删除 |
 | 2026-11-25 | `node_modules/` 从 git 索引中移除（此前 186 个文件被跟踪），`.gitignore` 已覆盖 |
 | 2026-11-25 | 清除开发残留：`test-excel-option-b.html`、`test-print-diagnostic.html`、`test-print-profile.js`、`test-print-profile-2.js`、`co-preview.png`；`.gitignore` 增加 `/test-*` |
+| 2026-11-26 | 体验实测发现 4 个 P0（合计与明细不一致、预览/导出旧数据、模板配置回滚、新建模板空配置），在 `fix/p0-correctness` 分支止血：合计口径统一 + 导出前自检、`renderTabs`/`switchTab` 合并并强制重渲染、内置模板只读 + `migrateTmplData` 只补缺失键、新建模板继承当前字段 + 页面内命名弹窗、模板栏与深色下拉 CSS 修复、首页「导出数据」接入 `backupTRADE_docData()` |
+| 2026-11-26 | 新增导出前自检钩子 `registerExportValidator(dt, fn)` / `confirmExportIssues(dt, data)`，PDF 与 Excel 共用；备份文件名前缀由 `tradekit_` 改为 `TRADE_doc_` |
+| 2026-11-26 | 实测报告：[docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md)（含 P1/P2 清单与三阶段路线图） |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc
