@@ -621,7 +621,7 @@ input[type="number"].input-field::-webkit-inner-spin-button, input[type="number"
 .dark .section-card { background: var(--card-bg); border-top-color: rgba(255, 255, 255, 0.06); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .dark .section-card:hover { box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3); }
 .dark .section-card h3 { color: var(--primary); border-bottom-color: var(--border-color); }
-.dark .input-field { background: var(--input-bg); color: var(--text-primary); border-color: var(--border-color); }
+.dark .input-field { background-color: var(--input-bg); color: var(--text-primary); border-color: var(--border-color); }
 .dark .input-field:hover { border-color: var(--primary-light); }
 .dark .input-field:focus { border-color: var(--primary-light); box-shadow: 0 0 0 3px rgba(167, 139, 186, 0.2); }
 .dark select.input-field { background-color: var(--input-bg); background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e"); }
@@ -681,7 +681,8 @@ input[type="number"].input-field::-webkit-inner-spin-button, input[type="number"
 /* ===== Template Toolbar ===== */
 .tmpl-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 10px 14px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; flex-wrap: wrap; }
 .tmpl-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
-.tmpl-select { width: auto !important; min-width: 140px; padding: 5px 28px 5px 10px !important; font-size: 13px !important; }
+/* select.tmpl-select: 必须带元素选择器，否则会被 select.input-field 的 width:100% !important 盖掉 */
+select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px; padding: 5px 28px 5px 10px !important; font-size: 13px !important; }
 .tmpl-bar .btn { font-size: 12px !important; padding: 5px 10px !important; }
 
 /* ===== Template Config Modal ===== */

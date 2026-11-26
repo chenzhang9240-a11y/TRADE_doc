@@ -771,7 +771,8 @@ function renderPreview() {
         // First data column (MARKS area) — show TOTAL: left-aligned
         html += '<td class="text-left font-bold">' + tr('TOTAL', '合计') + ':</td>';
       } else if (c.field === 'noOfPkgs') {
-        html += '<td class="font-bold">' + totalPkgs + '</td>';
+        // 与重量/金额保持同一口径：手动覆盖值优先，否则用实时累加
+        html += '<td class="font-bold">' + (displayTotalPkgs || '—') + '</td>';
       } else if (c.field === 'qty') {
         html += '<td class="font-bold">' + totalQty + '</td>';
       } else if (c.field === 'weight') {
@@ -787,6 +788,23 @@ function renderPreview() {
     html += '</tr>';
   }
   html += '</tbody></table>';
+
+  // 合计不一致警告：手动锁定值（d.totalInvoiceValue）优先于明细累加时，
+  // 必须让用户看见差额，并提供一键回到明细合计的入口。
+  var lockedValue = parseFloat(d.totalInvoiceValue);
+  if (d.totalInvoiceValue !== '' && d.totalInvoiceValue != null && !isNaN(lockedValue)
+      && Math.abs(lockedValue - invoiceTotal) > 0.009) {
+    var diffValue = Math.abs(lockedValue - invoiceTotal).toFixed(2);
+    html += '<div class="total-mismatch" style="margin-top:8px;padding:8px 10px;border:1px solid #f59e0b;'
+      + 'background:#fffbeb;border-radius:6px;font-size:11px;color:#92400e;line-height:1.6;">'
+      + (isZhPreview
+        ? '⚠ 合计已手动锁定为 <strong>' + lockedValue.toFixed(2) + ' ' + esc(d.currency) + '</strong>，'
+          + '与明细合计 <strong>' + invoiceTotal.toFixed(2) + ' ' + esc(d.currency) + '</strong> 不一致（差额 ' + diffValue + '）。'
+        : '⚠ Total is manually locked to <strong>' + lockedValue.toFixed(2) + ' ' + esc(d.currency) + '</strong>, '
+          + 'which differs from the line-item sum <strong>' + invoiceTotal.toFixed(2) + ' ' + esc(d.currency) + '</strong> (diff ' + diffValue + ').')
+      + ' <a href="#" onclick="window._ciSyncTotals();return false;" style="color:#b45309;text-decoration:underline;">'
+      + (isZhPreview ? '用明细合计' : 'Use line-item total') + '</a></div>';
+  }
 
   // SAY TOTAL — auto-generated from currency and total amount
   var sayTotalAmount = parseFloat(d.totalInvoiceValue || invoiceTotal);
@@ -910,6 +928,34 @@ window._ciRemoveItem = function(idx) {
     renderForm();
   }
 };
+// 一键清空"手动锁定"的总货值，让合计回到明细累加
+window._ciSyncTotals = function() {
+  data.totalInvoiceValue = '';
+  saveDocData(DT, data);
+  renderForm();
+  renderPreview();
+};
+
+// 导出前自检：合计与明细不一致时拦一下，避免错误金额的单证被静默导出去
+registerExportValidator('commercial_invoice', function(d) {
+  var issues = [];
+  var live = (d.items || []).reduce(function(s, it) { return s + (parseFloat(it.totalValue) || 0); }, 0);
+  var lockedRaw = d.totalInvoiceValue;
+  var locked = parseFloat(lockedRaw);
+  if (lockedRaw !== '' && lockedRaw != null && !isNaN(locked) && Math.abs(locked - live) > 0.009) {
+    var cur = d.currency || '';
+    var isZhNow = getLang() === 'zh';
+    issues.push(isZhNow
+      ? '合计金额与明细不一致：单证合计 ' + locked.toFixed(2) + ' ' + cur
+        + '，明细合计 ' + live.toFixed(2) + ' ' + cur
+        + '（差额 ' + Math.abs(locked - live).toFixed(2) + '）。'
+        + '可清空「汇总 → 总货值」或点预览里的「用明细合计」。'
+      : 'Document total ' + locked.toFixed(2) + ' ' + cur
+        + ' does not match the line-item sum ' + live.toFixed(2) + ' ' + cur
+        + ' (diff ' + Math.abs(locked - live).toFixed(2) + ').');
+  }
+  return issues;
+});
 window._ciRestore = function(id) {
   var snaps = loadSnapshots(DT);
   var snap = snaps.find(function(s) { return s.id === id; });

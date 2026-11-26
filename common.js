@@ -848,14 +848,53 @@ function autoCalcItem(dt, item) {
 }
 
 
+// ===== Export Pre-flight Check =====
+// 导出前自检钩子：页面用 registerExportValidator(dt, fn) 注册，fn(data) 返回问题描述数组。
+// 有未解决问题时先让用户确认，避免把不一致的单证静默导出去。
+var EXPORT_VALIDATORS = {};
+
+function registerExportValidator(dt, fn) {
+  if (typeof fn === 'function') EXPORT_VALIDATORS[dt] = fn;
+}
+
+function collectExportIssues(dt, data) {
+  var fn = EXPORT_VALIDATORS[dt];
+  if (!fn) return [];
+  try {
+    var issues = fn(data) || [];
+    return issues.filter(function(s) { return !!s; });
+  } catch (e) {
+    console.warn('[TRADE_doc] export validator failed for', dt, e && e.message);
+    return [];
+  }
+}
+
+function confirmExportIssues(dt, data) {
+  var issues = collectExportIssues(dt, data);
+  if (!issues.length) return true;
+  var isZh = typeof getLang === 'function' ? getLang() === 'zh' : true;
+  var head = isZh ? '导出前检查发现以下问题：' : 'Issues found before export:';
+  var tail = isZh ? '仍要继续导出吗？' : 'Continue anyway?';
+  var msg = head + '\n\n' + issues.map(function(s, i) { return (i + 1) + '. ' + s; }).join('\n') + '\n\n' + tail;
+  return window.confirm(msg);
+}
+
 // ===== PDF Export =====
 function doExportPdf(dt, data, previewElId) {
   if (typeof html2pdf === 'undefined') {
     alert('PDF library not loaded. Please check your internet connection.');
     return;
   }
+
+  // 必须先切到预览（会重新渲染），再取元素：
+  // 先取 el 会拿到被 switchTab 替换掉的游离节点，导出的可能是旧内容或空白。
+  if (typeof switchTab === 'function') switchTab('preview');
+  else if (typeof renderPreview === 'function') renderPreview();
+
   const el = document.getElementById(previewElId);
   if (!el) return;
+
+  if (!confirmExportIssues(dt, data)) return;
 
   const prefix = PDF_PREFIX[dt] || 'document';
   const ref = getDocRef(dt, data);
@@ -867,10 +906,6 @@ function doExportPdf(dt, data, previewElId) {
   // Show loading state
   const btn = document.querySelector('[data-pdf-btn]');
   if (btn) { btn.disabled = true; btn.textContent = genText; }
-
-  // Switch to preview tab so html2canvas captures visible content
-  // (html2canvas has known issues with elements inside display:none parents)
-  if (typeof switchTab === 'function') switchTab('preview');
 
   // Temporarily reset preview padding so content captures edge-to-edge
   var origPad = el.style.padding;
@@ -1088,12 +1123,10 @@ function renderTabs() {
   document.getElementById('tab-history').textContent = tr.historyTab;
   var ps = ['edit', 'preview', 'history'];
   ps.forEach(function(p) {
-    document.getElementById('tab-' + p).onclick = function() {
-      ps.forEach(function(pp) {
-        document.getElementById('tab-' + pp).classList.toggle('active', pp === p);
-        document.getElementById('panel-' + pp).classList.toggle('active', pp === p);
-      });
-    };
+    // 统一走 switchTab：标签点击也要触发重渲染。
+    // 之前这里自己复制了一份"只切 class"的逻辑，导致点标签页看到的是旧预览，
+    // 而 #btn-switch-preview 走的却是会重渲染的 switchTab，两个入口行为不一致。
+    document.getElementById('tab-' + p).onclick = function() { switchTab(p); };
   });
 }
 
@@ -1102,6 +1135,15 @@ function switchTab(tab) {
     document.getElementById('tab-' + p).classList.toggle('active', p === tab);
     document.getElementById('panel-' + p).classList.toggle('active', p === tab);
   });
+  // 进入预览/历史前强制重渲染。
+  // 不重渲染时，改了字段再点标签页看到的是上一次渲染的旧数据；
+  // 而「导出PDF」直接抓 #preview-content 的 DOM，就会把旧数据导出去。
+  if (tab === 'preview' && typeof renderPreview === 'function') {
+    try { renderPreview(); } catch (e) { console.warn('[TRADE_doc] renderPreview on tab switch failed:', e && e.message); }
+  }
+  if (tab === 'history' && typeof renderHistory === 'function') {
+    try { renderHistory(); } catch (e) { console.warn('[TRADE_doc] renderHistory on tab switch failed:', e && e.message); }
+  }
 }
 
 function injectBackButton() {
@@ -1253,17 +1295,122 @@ function deleteTmpl(dt, id, defaultFields) {
   return true;
 }
 
+// ===== Template Name Dialog =====
+// 替代 window.prompt()：原生 prompt 无法校验、无法样式化，部分内嵌/移动浏览器还会拦截。
+// 返回 Promise<string|null>，取消为 null。
+var _tmplNameResolver = null;
+
+function tmplCloseName(value) {
+  var m = document.getElementById('tmpl-name-modal');
+  if (m) m.classList.add('hidden');
+  var resolve = _tmplNameResolver;
+  _tmplNameResolver = null;
+  if (resolve) resolve(value);
+}
+
+function tmplEnsureNameModal() {
+  var m = document.getElementById('tmpl-name-modal');
+  if (m) return m;
+  m = document.createElement('div');
+  m.className = 'clear-modal hidden';
+  m.id = 'tmpl-name-modal';
+  // 字段配置弹窗的 z-index 是 1000，命名弹窗可能从它内部弹出，必须更高
+  m.style.zIndex = '1200';
+  m.innerHTML = '<div class="clear-modal-content">'
+    + '<div class="clear-modal-title" id="tmpl-name-title"></div>'
+    + '<div class="clear-modal-msg" id="tmpl-name-msg" style="margin-bottom:8px;"></div>'
+    + '<input class="input-field" id="tmpl-name-input" type="text" maxlength="40" style="margin-bottom:16px;">'
+    + '<div class="clear-modal-actions">'
+    + '<button class="btn btn-secondary btn-sm" id="tmpl-name-cancel"></button>'
+    + '<button class="btn btn-primary btn-sm" id="tmpl-name-ok"></button>'
+    + '</div></div>';
+  document.body.appendChild(m);
+
+  m.querySelector('#tmpl-name-cancel').onclick = function() { tmplCloseName(null); };
+  m.querySelector('#tmpl-name-ok').onclick = function() {
+    var input = document.getElementById('tmpl-name-input');
+    var v = (input.value || '').trim();
+    if (!v) { input.focus(); return; }
+    tmplCloseName(v);
+  };
+  m.querySelector('#tmpl-name-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('tmpl-name-ok').click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); tmplCloseName(null); }
+  });
+  m.addEventListener('click', function(e) { if (e.target === m) tmplCloseName(null); });
+  return m;
+}
+
+function tmplAskName(defaultValue, opts) {
+  opts = opts || {};
+  var isZh = lang === 'zh';
+  var m = tmplEnsureNameModal();
+  var titleEl = document.getElementById('tmpl-name-title');
+  var msgEl = document.getElementById('tmpl-name-msg');
+  var input = document.getElementById('tmpl-name-input');
+  titleEl.textContent = opts.title || (isZh ? '模板名称' : 'Template Name');
+  msgEl.textContent = opts.message || '';
+  msgEl.style.display = opts.message ? '' : 'none';
+  input.value = defaultValue || '';
+  document.getElementById('tmpl-name-cancel').textContent = (I18N[lang] && I18N[lang].cancel) || (isZh ? '取消' : 'Cancel');
+  document.getElementById('tmpl-name-ok').textContent = isZh ? '确定' : 'OK';
+  m.classList.remove('hidden');
+  setTimeout(function() { input.focus(); input.select(); }, 30);
+  return new Promise(function(resolve) { _tmplNameResolver = resolve; });
+}
+
+// 把「当前模板字段 + 配置弹窗里此刻的勾选状态」合并成一份字段表。
+// 仅在内置模板另存为新模板时使用；调用前必须确保配置弹窗是打开的，否则会读到上一次的残留勾选。
+function tmplCollectFields(tmpl, defaultFields) {
+  var out = {};
+  var k;
+  for (k in defaultFields) {
+    out[k] = (tmpl && tmpl.fields && (k in tmpl.fields)) ? tmpl.fields[k] : defaultFields[k];
+  }
+  var checks = document.querySelectorAll('#tmpl-modal-body input[type="checkbox"]');
+  var modal = document.getElementById('tmpl-modal');
+  var modalOpen = !!modal && !modal.classList.contains('hidden');
+  // 只有配置弹窗真的打开着，弹窗里的勾选状态才是当前意图；
+  // 弹窗关闭时读到的是上一次打开留下的残影，必须忽略。
+  for (var i = 0; modalOpen && i < checks.length; i++) {
+    var fk = checks[i].getAttribute('data-fk');
+    if (fk && defaultFields[fk] !== 'required') out[fk] = checks[i].checked;
+  }
+  for (k in defaultFields) { if (defaultFields[k] === 'required') out[k] = 'required'; }
+  return out;
+}
+
+// 内置模板只读：保存时引导「另存为新模板」，而不是静默忽略保存。
+function tmplSaveAsNewFromModal(dt, tmpl, defaultFields, previewLangValue) {
+  var isZh = lang === 'zh';
+  var fields = tmplCollectFields(tmpl, defaultFields);
+  tmplAskName(tmpl.name.replace(/\s*\(默认\)\s*/g, ' ').trim() + (isZh ? ' 副本' : ' copy'), {
+    title: isZh ? '另存为新模板' : 'Save as New Template',
+    message: isZh
+      ? '内置模板为只读，不能直接修改。请为新模板命名，当前勾选配置会被复制过去。'
+      : 'Built-in templates are read-only. Name a new template to copy the current settings.',
+  }).then(function(name) {
+    if (!name) return;
+    var t = saveNewTmpl(dt, name, fields, previewLangValue || tmpl.previewLang || 'zh', defaultFields);
+    previewLang = t.previewLang || 'zh';
+    document.getElementById('tmpl-modal').classList.add('hidden');
+    renderTmplBar();
+    renderForm();
+    renderPreview();
+  });
+}
+
 // ===== Template Migration =====
+// 只为缺失的字段补默认值，绝不覆盖已有值。
+// 旧实现会强制把 builtIn 模板的字段重置回默认值，导致「字段配置保存成功 → 刷新就回滚」。
 function migrateTmplData(dt, defaultFields, customizer) {
   var data = loadTmplData(dt);
   if (!data || !data.templates) return;
   var changed = false;
   data.templates.forEach(function(t) {
+    if (!t.fields) { t.fields = {}; changed = true; }
     for (var k in defaultFields) {
       if (!(k in t.fields)) {
-        t.fields[k] = defaultFields[k];
-        changed = true;
-      } else if (t.builtIn && t.fields[k] !== defaultFields[k]) {
         t.fields[k] = defaultFields[k];
         changed = true;
       }
@@ -1290,12 +1437,17 @@ function tmplRenderBar(dt, defaultFields) {
   document.getElementById('tmpl-delete-text').textContent = isZh ? '删除' : 'Delete';
 
   var sel = document.getElementById('tmpl-selector');
-  var curId = sel.value || data.currentTemplateId;
+  // 必须用数据里的当前模板 id：用 sel.value 会拿到上一次渲染的旧选中项，
+  // 导致刚新建/切换的模板在下拉里显示不对。
+  var curId = data.currentTemplateId;
   sel.innerHTML = '';
   data.templates.forEach(function(t) {
     var opt = document.createElement('option');
     opt.value = t.id;
-    opt.textContent = t.name + (t.builtIn ? (isZh ? ' (默认)' : ' (Default)') : '');
+    var suffix = t.builtIn ? (isZh ? ' (默认)' : ' (Default)') : '';
+    // 模板名本身可能已含"(默认)"，避免出现「完整版 (默认) (默认)」
+    if (t.builtIn && /[（(]\s*(默认|Default)\s*[)）]/i.test(t.name)) suffix = '';
+    opt.textContent = t.name + suffix;
     if (t.id === curId || (!curId && t.id === data.currentTemplateId)) opt.selected = true;
     sel.appendChild(opt);
   });
@@ -1364,16 +1516,21 @@ function tmplSaveFromModal(dt, defaultFields) {
   if (!tmpl) return;
 
   var langRadio = document.querySelector('input[name="tmpl-preview-lang"]:checked');
-  if (langRadio) tmpl.previewLang = langRadio.value;
+  var previewLangValue = langRadio ? langRadio.value : tmpl.previewLang;
 
-  if (!tmpl.builtIn) {
-    var checks = document.querySelectorAll('#tmpl-modal-body input[type="checkbox"]');
-    checks.forEach(function(cb) {
-      var fk = cb.getAttribute('data-fk');
-      if (fk && defaultFields[fk] !== 'required') {
-        tmpl.fields[fk] = cb.checked;
-      }
-    });
+  // 内置模板只读：旧实现静默跳过保存，用户以为存上了，实际什么都没发生。
+  if (tmpl.builtIn) {
+    tmplSaveAsNewFromModal(dt, tmpl, defaultFields, previewLangValue);
+    return;
+  }
+
+  tmpl.previewLang = previewLangValue;
+  var checks = document.querySelectorAll('#tmpl-modal-body input[type="checkbox"]');
+  for (var i = 0; i < checks.length; i++) {
+    var fk = checks[i].getAttribute('data-fk');
+    if (fk && defaultFields[fk] !== 'required') {
+      tmpl.fields[fk] = checks[i].checked;
+    }
   }
 
   saveTmplData(dt, data);
@@ -1400,6 +1557,13 @@ function tmplSetupEvents(dt, defaultFields, tmplConfig) {
   };
 
   document.getElementById('btn-tmpl-save').onclick = function() {
+    var modal = document.getElementById('tmpl-modal');
+    // 弹窗关着就无从"保存"（旧行为是静默写入一次无变化的数据，用户看不到任何反馈）。
+    // 这里改为先把配置弹窗打开，让用户看到即将保存的内容。
+    if (modal && modal.classList.contains('hidden')) {
+      tmplRenderModal(dt, tmplConfig.fieldMeta, tmplConfig.sections, tmplConfig.sectionLabels, defaultFields, tmplConfig.sectionFilter);
+      return;
+    }
     tmplSaveFromModal(dt, defaultFields);
   };
 
@@ -1412,22 +1576,30 @@ function tmplSetupEvents(dt, defaultFields, tmplConfig) {
   };
 
   document.getElementById('btn-tmpl-new').onclick = function() {
-    var name = prompt(lang === 'zh' ? '请输入新模板名称:' : 'Enter template name:');
-    if (!name) return;
-    var newFields = {};
-    for (var key in defaultFields) {
-      if (defaultFields[key] === 'required') {
-        newFields[key] = 'required';
-      } else {
-        newFields[key] = false;
-      }
+    var isZh = lang === 'zh';
+    var tmplData = ensureTmplData(dt, defaultFields);
+    var cur = getCurrentTmpl(dt, defaultFields);
+    // 新模板必须继承当前模板的字段配置。
+    // 旧实现把所有非必填字段设为 false，新建后表单只剩必填项，用户会以为数据丢了。
+    var baseFields = {};
+    for (var k in defaultFields) {
+      if (defaultFields[k] === 'required') baseFields[k] = 'required';
+      else baseFields[k] = (cur && cur.fields && (k in cur.fields)) ? cur.fields[k] : defaultFields[k];
     }
-    var t = saveNewTmpl(dt, name, newFields, lang === 'zh' ? 'zh' : 'en', defaultFields);
-    previewLang = t.previewLang || 'zh';
-    renderTmplBar();
-    renderForm();
-    renderPreview();
-    tmplRenderModal(dt, tmplConfig.fieldMeta, tmplConfig.sections, tmplConfig.sectionLabels, defaultFields, tmplConfig.sectionFilter);
+    tmplAskName((isZh ? '我的模板 ' : 'My Template ') + tmplData.templates.length, {
+      title: isZh ? '新建模板' : 'New Template',
+      message: isZh
+        ? '将复制当前模板「' + (cur ? cur.name : '') + '」的字段配置，保存后可以继续调整。'
+        : 'Copies the field settings of the current template.',
+    }).then(function(name) {
+      if (!name) return;
+      var t = saveNewTmpl(dt, name, baseFields, (typeof previewLang !== 'undefined' && previewLang) || (isZh ? 'zh' : 'en'), defaultFields);
+      previewLang = t.previewLang || 'zh';
+      renderTmplBar();
+      renderForm();
+      renderPreview();
+      tmplRenderModal(dt, tmplConfig.fieldMeta, tmplConfig.sections, tmplConfig.sectionLabels, defaultFields, tmplConfig.sectionFilter);
+    });
   };
 
   document.getElementById('btn-tmpl-delete').onclick = function() {
@@ -1459,7 +1631,7 @@ function backupTRADE_docData() {
     var a = document.createElement('a');
     a.href = url;
     var dateStr = new Date().toISOString().slice(0, 10);
-    a.download = 'tradekit_backup_' + dateStr + '.json';
+    a.download = 'TRADE_doc_backup_' + dateStr + '.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

@@ -1415,6 +1415,8 @@ function _renderShippingMark(wb, data) {
 // ===== Main Export Entry =====
 
 function doExportExcel(dt, data) {
+  // 与 PDF 导出共用同一套导出前自检，避免「PDF 被拦、Excel 却静默导出错数据」
+  if (typeof confirmExportIssues === 'function' && !confirmExportIssues(dt, data)) return;
   ensureExcelJs().then(function() {
     var wb = new ExcelJS.Workbook();
     wb.creator = 'TRADE_doc';
