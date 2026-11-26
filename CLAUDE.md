@@ -509,6 +509,31 @@ function renderPreview() {
 
 ---
 
+## 合计（2026-11 统一规则）
+
+**所有单证的合计一律由明细自动汇总，页面上不再有"手动填写合计"的输入框。**
+
+- 统一渲染器：`totalsSummaryHtml(rows, title)`（common.js）。`rows = [{label, value}, ...]`，空值显示 `—`，返回 `<div class="totals-summary">` 只读块。新页面/Section 直接调用它，不要再手写合计 HTML。
+- 各单证的合计来源：
+
+| 单证 | 合计计算位置 | 备注 |
+|------|-------------|------|
+| commercial_invoice | `renderForm()` 内 reduce items | 四格：总件数 / 总数量 / 总重量 / 总货值；模板键 `totals.packages` / `totals.qty` / `totals.weight` / `totals.invoiceValue` |
+| packing_list | `plTotalsHtml()` / `renderPlTotals()` | `_plItem` 只刷合计块，不重绘整表（保焦点） |
+| commercial_packing_list | `renderForm()` 内 reduce items | `_plItem` 里 renderForm，合计随之刷新 |
+| proforma_invoice | `renderForm()` 内 reduce items | 总数量 / 总金额 |
+| customs_declaration | `renderForm()` 内 reduce items | 总数量 / 总价值；`autoCalcItem` 支持 `quantity×unitPrice → totalAmount` |
+| trade_contract | `autoCalcTC()` → `data.totalAmount` | init / 每次明细变更 / 加载示例都会重算 |
+| commercial_quotation | `autoCalcCQ()` → `data.subtotal/grandTotal` | 同上 |
+| bill_of_lading | `_blCalcTotals()` → `data.totalPkgs/totalGrossWeight/totalMeasurement` | **init 时必须先调用一次**，否则会沿用存档旧值 |
+| shipper_letter_instruction | `_sliCalcTotals()` → `sd.*` / `ad.*` | 海运/空运各一套 |
+
+- ⚠ **不要再写 `d.totalXxx || 实时值` 这种"覆盖值优先"逻辑**：2026-11 之前就是这样，示例数据把手填合计写进去后，用户改明细合计永远不动，而且导出会带着错误金额出去。
+- 存档里可能残留旧的 `totalPkgs/totalWeight/totalInvoiceValue` 等字段，代码已不再读取（除上表中由 calc 函数主动写入的 `d.*`），可忽略。
+- 各页 `loadSample()` 不再写入这些合计字段。
+
+---
+
 ## 导出与周边能力
 
 ### PDF 导出（两条路径）
@@ -529,7 +554,7 @@ confirmExportIssues(dt, data)     // 有问题时 confirm 让用户确认；返�
 ```
 
 - `doExportPdf()` 与 `doExportExcel()` 都会先调用 `confirmExportIssues()`，避免「PDF 被拦、Excel 照样导出错数据」。
-- 目前只有 `commercial_invoice` 注册了校验器（合计与明细不一致时拦截），其他单证如需校验按同样方式注册。
+- 目前**没有页面注册校验器**（2026-11 取消手动合计后，原来那条"合计与明细不一致"的校验已无意义被移除）；其他单证如需校验按同样方式注册。
 - ⚠ `doExportPdf()` 的顺序是**先 `switchTab('preview')` 重渲染、再取 `#preview-content`**；先取元素会拿到被替换掉的游离节点，导出空白或旧内容。
 
 ### Excel 导出
@@ -794,5 +819,6 @@ function esc(str) {
 | 2026-11-26 | 体验实测发现 4 个 P0（合计与明细不一致、预览/导出旧数据、模板配置回滚、新建模板空配置），在 `fix/p0-correctness` 分支止血：合计口径统一 + 导出前自检、`renderTabs`/`switchTab` 合并并强制重渲染、内置模板只读 + `migrateTmplData` 只补缺失键、新建模板继承当前字段 + 页面内命名弹窗、模板栏与深色下拉 CSS 修复、首页「导出数据」接入 `backupTRADE_docData()` |
 | 2026-11-26 | 新增导出前自检钩子 `registerExportValidator(dt, fn)` / `confirmExportIssues(dt, data)`，PDF 与 Excel 共用；备份文件名前缀由 `tradekit_` 改为 `TRADE_doc_` |
 | 2026-11-26 | 实测报告：[docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md)（含 P1/P2 清单与三阶段路线图） |
+| 2026-11-26 | **合计全自动化**：移除所有"手动填写合计"输入（CI 三连、PL/CPL 四连、PI 三项、TC 总金额、SLI 海运/空运合计），统一用 `totalsSummaryHtml()` 渲染只读合计块；CI 合计改为 总件数/总数量/总重量/总货值（模板键 `totals.qty` 取代 `totals.subtotal`，删除 `totals.manualOverride`）；Excel 导出的合计也改为按明细累加 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc
