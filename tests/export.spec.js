@@ -35,31 +35,71 @@ test.describe('Excel 导出', () => {
   }
 });
 
-test.describe('PDF 导出', () => {
-  test('commercial-invoice 导出 PDF 有文件', async ({ page }) => {
-    page.on('dialog', (d) => d.accept());
+test.describe('PDF 导出（矢量 / 图片版）', () => {
+  // 关掉自动打印，弹窗才会留在原地供断言
+  async function openWithPreview(page) {
     await page.goto('/commercial-invoice.html');
+    await page.evaluate(() => localStorage.setItem('pdf_autoprint', '0'));
     await page.click('#btn-load-sample').catch(() => {});
     await page.waitForTimeout(500);
+  }
 
+  test('打印文档结构：A4 / 重复表头 / 页脚 / 文件名', async ({ page }) => {
+    await openWithPreview(page);
+    const html = await page.evaluate(() =>
+      buildPrintDocument('commercial_invoice', data, '<table><thead><tr><th>x</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>')
+    );
+    expect(html).toContain('@page{size:A4 portrait');
+    expect(html).toContain('thead{display:table-header-group');
+    expect(html).toContain('class="doc-print-footer"');
+    expect(html).toContain('<title>Commercial_Invoice_INV-2026-001</title>');
+    expect(html).toContain('另存为 PDF');
+    // 内容被原样嵌入（不转义）
+    expect(html).toContain('<table><thead>');
+  });
+
+  test('导出 PDF 打开矢量打印窗口', async ({ page }) => {
+    await openWithPreview(page);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#btn-pdf')]);
+    await popup.waitForLoadState('domcontentloaded');
+    await expect(popup.locator('.print-doc')).toHaveCount(1);
+    await expect(popup.locator('.doc-print-footer')).toContainText('TRADE_doc');
+    await expect(popup.locator('.print-doc table thead')).toHaveCount(1);
+    await expect(popup.locator('.print-hint')).toContainText('另存为 PDF');
+  });
+
+  test('预览页导出按钮也走矢量', async ({ page }) => {
+    await openWithPreview(page);
+    await page.click('#tab-preview');
+    await page.waitForTimeout(300);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#btn-pdf-preview')]);
+    await popup.waitForLoadState('domcontentloaded');
+    await expect(popup.locator('.print-doc')).toHaveCount(1);
+  });
+
+  test('打印按钮与导出PDF共用同一套打印文档', async ({ page }) => {
+    await openWithPreview(page);
+    await page.click('#tab-preview');
+    await page.waitForTimeout(300);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#btn-print')]);
+    await popup.waitForLoadState('domcontentloaded');
+    await expect(popup.locator('.print-doc')).toHaveCount(1);
+    await expect(popup.locator('.doc-print-footer')).toContainText('TRADE_doc');
+  });
+
+  test('图片版 PDF 仍可导出真实文件', async ({ page }) => {
+    page.on('dialog', (d) => d.accept());
+    await openWithPreview(page);
+    await page.click('#tab-preview');
+    await page.waitForTimeout(300);
+    const rasterBtn = page.locator('[data-pdf-raster]');
+    await expect(rasterBtn).toBeVisible();
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 90_000 }),
-      page.click('#btn-pdf'),
+      rasterBtn.click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
     const size = fs.statSync(await download.path()).size;
     expect(size, 'PDF 不应是空文件').toBeGreaterThan(2000);
-  });
-
-  test('预览页导出按钮同样可用', async ({ page }) => {
-    page.on('dialog', (d) => d.accept());
-    await page.goto('/commercial-invoice.html');
-    await page.click('#tab-preview');
-    await page.waitForTimeout(300);
-    const [download] = await Promise.all([
-      page.waitForEvent('download', { timeout: 90_000 }),
-      page.click('#btn-pdf-preview'),
-    ]);
-    expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
   });
 });
