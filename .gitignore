@@ -10,3 +10,6 @@ Thumbs.db
 
 # Node modules
 node_modules/
+
+# Ego-browser 取证脚本与截图（本地临时目录）
+.ego-review/
