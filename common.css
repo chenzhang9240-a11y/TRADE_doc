@@ -687,7 +687,17 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
 
 /* ===== Template Config Modal ===== */
 .tmpl-modal-section { margin-bottom: 12px; }
-.tmpl-modal-section-title { font-size: 13px; font-weight: 700; color: var(--primary); padding: 6px 0; border-bottom: 1px solid var(--border-color); margin-bottom: 6px; }
+/* 标题是可点击的折叠按钮：重置 button 默认样式，保持原来的外观 */
+.tmpl-modal-section-title { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border-color); font: inherit; font-size: 13px; font-weight: 700; color: var(--primary); padding: 6px 0; margin-bottom: 6px; cursor: pointer; text-align: left; }
+.tmpl-modal-section-title::before { content: '▾'; font-size: 10px; color: var(--text-muted); }
+.tmpl-modal-section.collapsed .tmpl-modal-section-title::before { content: '▸'; }
+.tmpl-modal-section.collapsed .tmpl-field-row { display: none; }
+.tmpl-modal-section-title .tmpl-sec-count { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.tmpl-modal-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; position: sticky; top: 0; background: var(--card-bg); padding: 4px 0; z-index: 2; }
+.tmpl-modal-tools .tmpl-search { flex: 1; max-width: 320px; }
+.tmpl-search-count { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.tmpl-field-item.hidden, .tmpl-modal-section.hidden { display: none; }
+.tmpl-lock { font-size: 10px; opacity: .65; }
 .tmpl-field-row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 4px; }
 .tmpl-field-item { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
 .tmpl-field-item:hover { background: var(--border-color); }
@@ -695,6 +705,8 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
 .tmpl-field-item.required { opacity: 1; }
 .tmpl-field-item.required input[type="checkbox"] { opacity: 0.5; cursor: not-allowed; }
 .tmpl-field-item.disabled-label { color: var(--text-muted); }
+/* 模板工具按钮组：跟着 .tmpl-bar 走，窄屏自动换行 */
+.tmpl-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tmpl-preview-lang { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding: 8px 0; border-top: 1px solid var(--border-color); }
 .tmpl-preview-lang label { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .tmpl-preview-lang input[type="radio"] { accent-color: var(--primary); }

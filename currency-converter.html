@@ -226,9 +226,9 @@ function fetchLiveRate(from,to,isBatch,idx){
         if(isBatch){data.items[idx].rate=rate.toString();}else{data.exchangeRate=rate.toString();}
         data.rateUpdatedAt=cached.at;data.rateSource=(isZh?'缓存':'cache');
         saveDocData(DT,data);renderForm();renderPreview();
-        if(typeof showToast==='function')showToast((isZh?'联网失败，已改用 ':'Offline — using cached rate from ')+new Date(cached.at).toLocaleString()+(isZh?' 的缓存汇率':''));
+        if(typeof showToast==='function')showToast((isZh?'联网失败，已改用 ':'Offline — using cached rate from ')+new Date(cached.at).toLocaleString()+(isZh?' 的缓存汇率':''),'warn');
       }else if(typeof showToast==='function'){
-        showToast(isZh?'取不到实时汇率（可能离线），请手动输入':'Could not fetch the live rate (offline?). Please enter it manually.');
+        showToast(isZh?'取不到实时汇率（可能离线），请手动输入':'Could not fetch the live rate (offline?). Please enter it manually.','warn');
       }
     });
 }

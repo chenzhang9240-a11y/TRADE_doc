@@ -16,7 +16,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 108 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 100 秒
+- **测试：** Playwright 冒烟/回归 117 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 110 秒
 
 ---
 
@@ -660,6 +660,36 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 ---
 
+## 模板 v2（B6 · 2026-11）
+
+### 配置弹窗
+- 顶部**搜索框**（`#tmpl-field-search`）按字段标签过滤：命中的 `.tmpl-field-item` 保留，其余加 `.hidden`；整段没有命中就连 `.tmpl-modal-section` 一起隐藏；右侧显示「N 个匹配」。
+- **分组标题可折叠**：标题是 `<button class="tmpl-modal-section-title" onclick="tmplToggleSection(this)">`，折叠态给 `.tmpl-modal-section` 加 `.collapsed`，CSS 隐藏 `.tmpl-field-row`。**搜索时会自动展开**，否则结果藏在折叠段落里。
+- 标题右侧 `已选/总数`（`tmplUpdateSelCount()`），勾选时实时更新。
+- 必填字段用 🔒 + `title`（`tmpl-lock`），不再用红色 `*`。
+
+⚠ **搜索与折叠都只改 class，不重绘 DOM**。重绘会把用户此刻的勾选状态清掉（`tmplSaveFromModal` 是读 DOM 的，重绘等于把用户改动丢了）。
+
+### 工具栏（复制 / 重命名 / 导入 / 导出）
+`tmplInjectTools(dt, defaultFields)` 在 `tmplRenderBar()` 末尾注入 `#tmpl-tools`：
+
+| 按钮 | 行为 |
+|---|---|
+| ⧉ 复制 | `tmplCloneCurrent()`：复制当前模板（内置模板也能复制，得到一个可编辑副本），字段与预览语言一起带过去 |
+| ✎ 重命名 | `tmplRenameCurrent()`：仅自定义模板显示，内置模板隐藏 |
+| ↓ 导出 | `tmplExportJson()`：**只导出自定义模板**，文件名 `TRADE_doc_templates_<dt>_<日期>.json` |
+| ↑ 导入 | `tmplImportPicked()`：校验 `kind === 'templates'` 与 `dt` 一致 → 字段按键名对齐到 `defaultFields`（外来键丢弃）→ 重名加 ` (2)` 后缀 → 一律 `builtIn: false` |
+
+- 按钮用事件委托挂在 `#tmpl-tools` 上一次，按钮自身每次重绘，避免重复绑定。
+- 文件选择器 `#tmpl-import-file` 是隐藏 input，导入后清 `value` 以便重复选同一文件。
+- **导出不含内置模板**：内置模板由代码里的 `DEFAULT_FIELDS` 生成，每个页面自带；导出去再导回来只会得到一堆同名可编辑副本（实测就这样，很乱）。
+- `_tmplNameTaken(data, name)` 会同时比对自定义模板名和内置模板的中英文显示名，避免导入后出现两个「完整版 (默认)」。
+
+### 适用范围
+本轮只覆盖 **CI / CQ / CPL / PL** 这 4 个走 `common.js` 的页面。`bill-of-lading.html` 与 `trade-contract.html` 的模板栏是页面内拼字符串重绘的，注入的按钮会被它们自己的 `renderTmplBar()` 冲掉，**故不注入**（测试里有一条断言 BL 没有 `#tmpl-tools`）。要让它们也有这些能力，得先把它们的模板栏改成调用 common.js 的共享实现。
+
+---
+
 ## 导出与周边能力
 
 ### PDF 导出（两条路径，2026-11 起以矢量为主）
@@ -872,7 +902,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（108 例，约 100 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（117 例，约 110 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -880,7 +910,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：108 个 Playwright 用例，跑一遍约 100 秒。**
+**已有自动化回归网：117 个 Playwright 用例，跑一遍约 110 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -897,6 +927,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
 - `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
 - `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
+- `tests/templates-v2.spec.js`（9）：配置弹窗搜索过滤、分组折叠、必填锁图标、已选计数；复制模板继承字段、重命名（内置模板不给改）、导出只含自定义模板、导入还原、坏文件被拒、工具只在 4 个标准页注入
 - `tests/offline.spec.js`（5）：断网导出 Excel（断言无外网请求）+ 断网打开页面 + 汇率回退缓存并提示 + localhost 不注册 SW + `?sw=1` 注册后断网仍能渲染
 - `tests/hygiene.spec.js`（8）：CI 公司字段不串到 shipperName、PI/CQ/成本估算能取到单号、表单与明细表都有 aria-label、图标按钮有 aria-label、首页模板数只算自定义、最近文档转义（`<img onerror>` 不执行）、相对时间中文、汇率提示带取价时间
 
@@ -986,5 +1017,6 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 | 2026-11-27 | **阶段 B4 i18n 收口**：约定「英文模式界面外壳不许有中文」。修掉面包屑（中英并排）、页面副标题（永远中文）、内置模板名（存档固定中文）、币种下拉（`USD - 美元`）、成本估算分段默认名、首页工具卡片与分组标题；`I18N.en` 里的双语串改成纯英文，中文模式的双语标签保留。测试 75→95 例 |
 | 2026-11-27 | **基础卫生小批**：① 删掉重复的 `getDocRef`（后者覆盖前者，导致 PI/CQ/成本估算导出文件名缺单号）；② 修 CI「公司」字段绑到 `shipperName` 的数据 bug；③ `enhanceA11y()` 一处给 19 页所有表单补 `aria-label`（含明细表用列名、去 `.col-label-cn` 重复）；④ 首页模板数只算自定义模板、最近文档全字段 `esc()`、相对时间中文化；⑤ 汇率 ↻ 补 `aria-label` + 「实时汇率 · 时间 · 来源」提示。测试 95→103 例 |
 | 2026-11-27 | **阶段 B5 离线可用**：ExcelJS 落到本地 `exceljs.bundle.min.js`（925KB，`ensureExcelJs()` 本地优先、CDN 兜底），实测导出的请求列表已无外网请求；汇率按源币种缓存 `fx_rates_<from>`，取不到就用缓存并提示旧汇率；`detectLangByIP()` 在 `navigator.onLine === false` 时不再发请求；新增 `sw.js`（预缓存 25 个文件）—— **只在非 localhost 注册**（否则开发/测试会读到旧缓存），本机验证用 `?sw=1`，改内容记得把 `VERSION` 加一。实测：`?sw=1` 注册后断网刷新仍能打开页面。测试 103→108 例 |
+| 2026-11-27 | **阶段 B6 模板 v2**：配置弹窗加搜索框（按字段名过滤，整段无命中则隐藏）+ 分组折叠 + 已选/总数 + 必填改 🔒；工具栏用 `tmplInjectTools()` 注入复制/重命名/导入/导出 4 个按钮（事件委托挂一次）。导出**只含自定义模板**（内置模板由代码生成，导出去再导回来只会得到同名可编辑副本）；导入按 `dt` 校验、字段按键名对齐 `defaultFields`、重名加后缀、一律 `builtIn:false`。测试 108→117 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

@@ -1354,7 +1354,7 @@ function showSaveChip(text, tone, ms) {
 
 // 通用小提示（不是"已保存"，用于离线回退之类的告知）
 function showToast(text, tone) {
-  showSaveChip(text, tone || 'warn', 3200);
+  showSaveChip(text, tone || 'info', 3200);
 }
 
 function _hhmm(ts) {
@@ -1953,6 +1953,245 @@ function tmplRenderBar(dt, defaultFields) {
   var isBuiltIn = current ? current.builtIn : true;
   document.getElementById('btn-tmpl-delete').classList.toggle('hidden', isBuiltIn);
   previewLang = getTmplPreviewLang(dt, defaultFields);
+  // 模板工具（复制/重命名/导入/导出）由 common.js 注入，4 个标准页面不用改 HTML
+  tmplInjectTools(dt, defaultFields);
+}
+
+// ===== 模板 v2：配置弹窗的搜索 / 折叠，工具栏的复制 / 重命名 / 导入 / 导出 =====
+
+function tmplToggleSection(btn) {
+  var sec = btn && btn.parentElement;
+  if (sec) sec.classList.toggle('collapsed');
+}
+
+function tmplFilterFields(q) {
+  q = (q || '').trim().toLowerCase();
+  var body = document.getElementById('tmpl-modal-body');
+  if (!body) return;
+  var shown = 0;
+  body.querySelectorAll('.tmpl-modal-section').forEach(function(sec) {
+    var visibleInSec = 0;
+    sec.querySelectorAll('.tmpl-field-item').forEach(function(item) {
+      var text = item.getAttribute('data-label') || item.textContent || '';
+      var hit = !q || text.toLowerCase().indexOf(q) !== -1;
+      item.classList.toggle('hidden', !hit);
+      if (hit) visibleInSec++;
+    });
+    // 有搜索词时自动展开，否则折叠的段会把结果藏起来
+    if (q) sec.classList.remove('collapsed');
+    sec.classList.toggle('hidden', visibleInSec === 0);
+    var cnt = sec.querySelector('.tmpl-sec-count');
+    if (cnt) cnt.textContent = q ? (visibleInSec + '/' + sec.querySelectorAll('.tmpl-field-item').length) : sec.querySelectorAll('.tmpl-field-item').length;
+    shown += visibleInSec;
+  });
+  var pill = document.getElementById('tmpl-search-count');
+  if (pill) {
+    var isZh = lang === 'zh';
+    pill.textContent = q ? (shown + (isZh ? ' 个匹配' : ' match(es)')) : '';
+  }
+}
+
+// 每段标题右侧显示「已选/总数」，勾选时实时更新
+function tmplUpdateSelCount() {
+  var body = document.getElementById('tmpl-modal-body');
+  if (!body) return;
+  body.querySelectorAll('.tmpl-modal-section').forEach(function(sec) {
+    var items = sec.querySelectorAll('.tmpl-field-item input[type="checkbox"]');
+    var on = 0;
+    items.forEach(function(c) { if (c.checked) on++; });
+    var cnt = sec.querySelector('.tmpl-sec-count');
+    if (cnt) cnt.textContent = on + '/' + items.length;
+  });
+}
+
+// 工具按钮在渲染后才注入，这里存一份上下文给按钮用
+var _tmplToolCtx = { dt: null, defaultFields: null };
+function _tmplCtx(dt, defaultFields) {
+  if (dt) _tmplToolCtx = { dt: dt, defaultFields: defaultFields };
+  return _tmplToolCtx;
+}
+
+function tmplInjectTools(dt, defaultFields) {
+  _tmplCtx(dt, defaultFields);
+  var bar = document.querySelector('.tmpl-bar');
+  if (!bar) return;
+  var isZh = lang === 'zh';
+
+  var tools = document.getElementById('tmpl-tools');
+  if (!tools) {
+    tools = document.createElement('span');
+    tools.id = 'tmpl-tools';
+    tools.className = 'tmpl-tools';
+    // 事件委托：按钮是每次重绘的，监听器只挂一次
+    tools.addEventListener('click', function(e) {
+      var b = e.target.closest('[data-tmpl-tool]');
+      if (!b) return;
+      var act = b.getAttribute('data-tmpl-tool');
+      if (act === 'clone') tmplCloneCurrent();
+      else if (act === 'rename') tmplRenameCurrent();
+      else if (act === 'export') tmplExportJson();
+      else if (act === 'import') document.getElementById('tmpl-import-file').click();
+    });
+    bar.appendChild(tools);
+  }
+
+  var input = document.getElementById('tmpl-import-file');
+  if (!input) {
+    input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'tmpl-import-file';
+    input.accept = '.json,application/json';
+    input.className = 'hidden';
+    input.addEventListener('change', function() { tmplImportPicked(input); });
+    document.body.appendChild(input);
+  }
+
+  var cur = getCurrentTmpl(dt, defaultFields);
+  var isBuiltIn = !cur || cur.builtIn;
+  tools.innerHTML =
+    '<button type="button" class="btn btn-secondary btn-sm" data-tmpl-tool="clone" title="' + (isZh ? '复制当前模板' : 'Duplicate current template') + '">⧉ ' + (isZh ? '复制' : 'Duplicate') + '</button>' +
+    '<button type="button" class="btn btn-secondary btn-sm' + (isBuiltIn ? ' hidden' : '') + '" data-tmpl-tool="rename" title="' + (isZh ? '重命名当前模板' : 'Rename current template') + '">✎ ' + (isZh ? '重命名' : 'Rename') + '</button>' +
+    '<button type="button" class="btn btn-secondary btn-sm" data-tmpl-tool="export" title="' + (isZh ? '把本页所有模板导出成 JSON' : 'Export all templates of this page') + '">↓ ' + (isZh ? '导出' : 'Export') + '</button>' +
+    '<button type="button" class="btn btn-secondary btn-sm" data-tmpl-tool="import" title="' + (isZh ? '从 JSON 导入模板' : 'Import templates from JSON') + '">↑ ' + (isZh ? '导入' : 'Import') + '</button>';
+}
+
+function tmplCloneCurrent() {
+  var ctx = _tmplCtx();
+  if (!ctx.dt) return;
+  var isZh = lang === 'zh';
+  var cur = getCurrentTmpl(ctx.dt, ctx.defaultFields);
+  if (!cur) return;
+  var baseName = cur.builtIn ? tmplDisplayName(cur, isZh) : cur.name;
+  tmplAskName(baseName + (isZh ? ' 副本' : ' copy'), {
+    title: isZh ? '复制模板' : 'Duplicate Template',
+    message: isZh ? '复制出一个可编辑的模板，字段配置与预览语言都会带过去。' : 'Creates an editable copy with the same fields and preview language.'
+  }).then(function(name) {
+    if (!name) return;
+    var t = saveNewTmpl(ctx.dt, name, cur.fields, cur.previewLang, ctx.defaultFields);
+    previewLang = t.previewLang || 'zh';
+    renderTmplBar();
+    renderForm();
+    renderPreview();
+    if (typeof showToast === 'function') showToast(isZh ? '已复制为「' + name + '」' : 'Duplicated as "' + name + '"');
+  });
+}
+
+function tmplRenameCurrent() {
+  var ctx = _tmplCtx();
+  if (!ctx.dt) return;
+  var isZh = lang === 'zh';
+  var cur = getCurrentTmpl(ctx.dt, ctx.defaultFields);
+  if (!cur || cur.builtIn) return;
+  tmplAskName(cur.name, { title: isZh ? '重命名模板' : 'Rename Template' }).then(function(name) {
+    if (!name || name === cur.name) return;
+    updateTmpl(ctx.dt, cur.id, { name: name }, ctx.defaultFields);
+    renderTmplBar();
+    renderForm();
+  });
+}
+
+function tmplExportJson() {
+  var ctx = _tmplCtx();
+  if (!ctx.dt) return;
+  var isZh = lang === 'zh';
+  var data = ensureTmplData(ctx.dt, ctx.defaultFields);
+  // 只导出自定义模板：内置模板由代码生成，每个页面都自带一份，
+  // 导出去再导回来只会得到一堆同名、可编辑的"内置模板"副本，反而更乱。
+  var custom = data.templates.filter(function(t) { return !t.builtIn; });
+  if (!custom.length) {
+    showToast(isZh ? '还没有自定义模板可导出（内置模板每个页面都自带）' : 'No custom templates to export', 'warn');
+    return;
+  }
+  var payload = {
+    app: 'TRADE_doc',
+    kind: 'templates',
+    version: 1,
+    dt: ctx.dt,
+    exportedAt: new Date().toISOString(),
+    templates: custom.map(function(t) {
+      return { name: t.name, builtIn: false, previewLang: t.previewLang || 'zh', fields: t.fields };
+    })
+  };
+  var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'TRADE_doc_templates_' + ctx.dt + '_' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+  if (typeof showToast === 'function') showToast(isZh ? '已导出 ' + payload.templates.length + ' 个模板' : 'Exported ' + payload.templates.length + ' template(s)');
+}
+
+// 名字是否已被占用（自定义模板的名字 + 内置模板的中英文显示名都算）
+function _tmplNameTaken(data, name) {
+  return data.templates.some(function(t) {
+    if (t.name === name) return true;
+    if (t.builtIn) return tmplDisplayName(t, true) === name || tmplDisplayName(t, false) === name;
+    return false;
+  });
+}
+
+function tmplImportPicked(input) {
+  var file = input && input.files && input.files[0];
+  if (input) input.value = '';   // 允许重复选同一个文件
+  if (!file) return;
+  var ctx = _tmplCtx();
+  var isZh = lang === 'zh';
+  if (!ctx.dt) return;
+
+  var reader = new FileReader();
+  reader.onload = function() {
+    var payload;
+    try { payload = JSON.parse(reader.result); } catch (e) {
+      showToast(isZh ? '文件不是有效的 JSON' : 'Not valid JSON', 'warn');
+      return;
+    }
+    if (!payload || payload.kind !== 'templates' || !Array.isArray(payload.templates)) {
+      showToast(isZh ? '这不是 TRADE_doc 模板文件' : 'Not a TRADE_doc template file', 'warn');
+      return;
+    }
+    if (payload.dt && payload.dt !== ctx.dt) {
+      showToast((isZh ? '模板类型不匹配，该文件是 ' : 'Template type mismatch: ') + payload.dt, 'warn');
+      return;
+    }
+
+    var data = ensureTmplData(ctx.dt, ctx.defaultFields);
+    var added = 0;
+    payload.templates.forEach(function(src) {
+      if (!src || typeof src.name !== 'string') return;
+      // 只认本单据类型自己的字段，外来/已废弃的键直接丢掉
+      var fields = {};
+      for (var k in ctx.defaultFields) {
+        if (ctx.defaultFields[k] === 'required') fields[k] = 'required';
+        else fields[k] = (src.fields && (k in src.fields)) ? src.fields[k] : ctx.defaultFields[k];
+      }
+      var name = src.name.trim() || (isZh ? '导入模板' : 'Imported');
+      var base = name, n = 2;
+      while (_tmplNameTaken(data, name)) { name = base + ' (' + (n++) + ')'; }
+      data.templates.push({
+        id: 'tmpl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + added,
+        name: name,
+        builtIn: false,           // 导入进来的一律可编辑，内置模板的只读性不跨文件传递
+        previewLang: src.previewLang === 'en' ? 'en' : 'zh',
+        fields: fields
+      });
+      added++;
+    });
+
+    if (!added) {
+      showToast(isZh ? '文件里没有可导入的模板' : 'No templates found in the file', 'warn');
+      return;
+    }
+    saveTmplData(ctx.dt, data);
+    renderTmplBar();
+    renderForm();
+    renderPreview();
+    showToast(isZh ? '已导入 ' + added + ' 个模板' : 'Imported ' + added + ' template(s)');
+  };
+  reader.onerror = function() { showToast(isZh ? '读取文件失败' : 'Failed to read the file', 'warn'); };
+  reader.readAsText(file);
 }
 
 function tmplRenderModal(dt, fieldMeta, sections, sectionLabels, defaultFields, sectionFilter) {
@@ -1968,14 +2207,21 @@ function tmplRenderModal(dt, fieldMeta, sections, sectionLabels, defaultFields, 
   }
 
   var h = '';
+  // 搜索框：字段一多（CI 有 40+ 个）就只能靠肉眼找，还容易看漏
+  h += '<div class="tmpl-modal-tools">';
+  h += '<input class="input-field tmpl-search" id="tmpl-field-search" type="search" autocomplete="off" placeholder="' + (isZh ? '搜索字段…' : 'Search fields…') + '">';
+  h += '<span class="tmpl-search-count" id="tmpl-search-count"></span>';
+  h += '</div>';
+
   secList.forEach(function(sk) {
     var sl = sectionLabels[sk];
     var title = sl ? (isZh ? sl.zh : sl.en) : sk;
     var secFields = Object.keys(fieldMeta).filter(function(k) { return fieldMeta[k].section === sk; });
     if (secFields.length === 0) return;
 
-    h += '<div class="tmpl-modal-section">';
-    h += '<div class="tmpl-modal-section-title">' + title + '</div>';
+    h += '<div class="tmpl-modal-section" data-sec="' + esc(sk) + '">';
+    h += '<button type="button" class="tmpl-modal-section-title" onclick="tmplToggleSection(this)">' + esc(title);
+    h += '<span class="tmpl-sec-count">' + secFields.length + '</span></button>';
     h += '<div class="tmpl-field-row">';
     secFields.forEach(function(fk) {
       var meta = fieldMeta[fk];
@@ -1983,10 +2229,10 @@ function tmplRenderModal(dt, fieldMeta, sections, sectionLabels, defaultFields, 
       var val = t.fields[fk];
       var isReq = val === 'required';
       var checked = isReq || val === true;
-      h += '<label class="tmpl-field-item' + (isReq ? ' required' : '') + '">';
+      h += '<label class="tmpl-field-item' + (isReq ? ' required' : '') + '" data-label="' + esc(((isZh ? meta.labelCn : meta.label) || '').toLowerCase()) + '">';
       h += '<input type="checkbox" data-fk="' + fk + '" ' + (checked ? 'checked' : '') + ' ' + (isReq ? 'disabled' : '') + '>';
-      h += (isZh ? meta.labelCn : meta.label);
-      if (isReq) h += ' <span style="color:#dc2626;font-size:10px;">*</span>';
+      h += esc(isZh ? meta.labelCn : meta.label);
+      if (isReq) h += '<span class="tmpl-lock" title="' + (isZh ? '必填字段，不可取消' : 'Required — cannot be turned off') + '">🔒</span>';
       h += '</label>';
     });
     h += '</div></div>';
@@ -2000,6 +2246,16 @@ function tmplRenderModal(dt, fieldMeta, sections, sectionLabels, defaultFields, 
   h += '</div>';
 
   document.getElementById('tmpl-modal-body').innerHTML = h;
+
+  // 搜索与折叠都作用于已渲染的 DOM，不重绘（重绘会丢勾选状态）
+  var searchEl = document.getElementById('tmpl-field-search');
+  if (searchEl) {
+    searchEl.value = '';
+    searchEl.oninput = function() { tmplFilterFields(this.value); };
+  }
+  var bodyEl = document.getElementById('tmpl-modal-body');
+  if (bodyEl) bodyEl.onchange = tmplUpdateSelCount;
+  tmplUpdateSelCount();
 
   var tr = I18N[lang];
   document.getElementById('btn-tmpl-modal-cancel').textContent = tr.cancel;
