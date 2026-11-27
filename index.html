@@ -48,7 +48,8 @@ function renderCard(dt) {
     + '<div class="tc-icon">' + (TOOL_ICONS[dt] || '\ud83d\udcc4') + '</div>'
     + '<div class="tc-id">' + (TOOL_IDS[dt] || dt.toUpperCase()) + '</div>'
     + '<div class="tc-name">' + (isZh ? meta.titleZh : meta.title) + '</div>'
-    + '<div class="tc-desc">' + (isZh ? meta.title : meta.titleZh) + '</div></a>';
+    // 英文模式下不再补一行中文名：切到 EN 后整页应该看不到中文
+  + (isZh ? '<div class="tc-desc">' + meta.title + '</div>' : '') + '</a>';
 }
 
 function renderGrid(group) {

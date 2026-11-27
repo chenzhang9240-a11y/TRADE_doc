@@ -3,6 +3,12 @@
 // ===== Constants =====
 const CURRENCIES = ['USD','CNY','EUR','GBP','JPY','HKD','AUD','CAD','KRW','SGD','THB','INR','BRL','RUB','MXN'];
 const CURRENCY_NAMES = {USD:'美元',CNY:'人民币',EUR:'欧元',GBP:'英镑',JPY:'日元',HKD:'港币',AUD:'澳元',CAD:'加元',KRW:'韩元',SGD:'新元',THB:'泰铢',INR:'卢比',BRL:'雷亚尔',RUB:'卢布',MXN:'比索'};
+// 英文模式下的币种说明：以前只有中文，切到 EN 下拉里还是"USD - 美元"
+const CURRENCY_NAMES_EN = {USD:'US Dollar',CNY:'Chinese Yuan',EUR:'Euro',GBP:'Pound Sterling',JPY:'Japanese Yen',HKD:'Hong Kong Dollar',AUD:'Australian Dollar',CAD:'Canadian Dollar',KRW:'Korean Won',SGD:'Singapore Dollar',THB:'Thai Baht',INR:'Indian Rupee',BRL:'Brazilian Real',RUB:'Russian Ruble',MXN:'Mexican Peso'};
+function currencyLabel(code, isZh) {
+  var n = isZh ? CURRENCY_NAMES[code] : CURRENCY_NAMES_EN[code];
+  return n ? code + ' - ' + n : code;
+}
 
 const DOCUMENT_TYPES = [
   'commercial_invoice','cost_estimation','commercial_quotation','invoice_number',
@@ -70,9 +76,9 @@ const I18N = {
     heroDescEn: 'Generate 19 trade documents — invoices, packing lists, bills of lading, contracts and more. Bilingual support, one-click A4 PDF export.',
     badge: 'Free & Open Source · Local Data · No Signup',
     badgeEn: 'Free & Open Source · Local Data · No Signup',
-    sectionDoc: '单证生成', sectionDocEn: 'Document Generators',
-    sectionUtil: '实用工具', sectionUtilEn: 'Utility Tools',
-    sectionCert: '物流与认证', sectionCertEn: 'Logistics & Certification',
+    sectionDoc: 'Documents', sectionDocEn: 'Document Generators',
+    sectionUtil: 'Tools', sectionUtilEn: 'Utility Tools',
+    sectionCert: 'Logistics & Certification', sectionCertEn: 'Logistics & Certification',
     startCreate: 'Get Started →', startCreateEn: 'Get Started →',
     startUtil: 'Use Now →', startUtilEn: 'Use Now →',
     docCount: '7 Tools', docCountEn: '7 Tools',
@@ -91,14 +97,14 @@ const I18N = {
     backHome: 'Home', loadSample: 'Load Sample', clear: 'Clear',
     preview: 'Preview →', backEdit: '← Back to Edit', exportPdf: 'Export PDF', exportExcel: 'Export Excel', generating: 'Generating...',
     print: 'Print',
-    formEditor: 'Form Editor / 表单编辑', previewTab: 'Preview / 预览', historyTab: 'History / 历史记录',
+    formEditor: 'Form Editor', previewTab: 'Preview', historyTab: 'History',
     searchPlaceholder: 'Search by reference...', records: 'snapshots', clearAll: 'Clear All',
     noHistory: 'No history yet. Export PDF to save a snapshot.',
     restore: 'Restore', delete: 'Delete',
     clearTitle: 'Clear All Fields', clearMsg: 'Are you sure you want to clear all fields?', cancel: 'Cancel',
-    addItem: '+ Add Item / 添加项目',
-    uploadLogo: 'Upload / 上传', logoHint: 'Recommended 200x60px, PNG/JPG/SVG, auto-fit',
-    logoLabel: 'Company Logo / 企业 Logo',
+    addItem: '+ Add Item',
+    uploadLogo: 'Upload', logoHint: 'Recommended 200x60px, PNG/JPG/SVG, auto-fit',
+    logoLabel: 'Company Logo',
     toggleLang: 'EN/中文',
     save: 'Save', saveTemplate: 'Save Template',
     dataMgmtTitle: 'Data Backup & Restore',
@@ -578,6 +584,12 @@ function t(zh, en) {
 }
 
 // ===== Default Document Factories =====
+// 成本估算的分段名是默认数据，之前固定中文，英文界面新建单据时一排中文
+function _ceSec(zh, en) {
+  var l = (typeof getLang === 'function' ? getLang() : 'zh');
+  return l === 'en' ? en : zh;
+}
+
 function getDefaultDoc(dt) {
   const empty = getEmptyItem(dt);
   switch(dt) {
@@ -597,11 +609,11 @@ function getDefaultDoc(dt) {
       containerSpec:'', grossWeight:'', chargeableWeight:'', volume:'', cargoType:'',
       exchangeRates:[{currency:'USD', rate:'7.25'}],
       activeTab:'sea',
-      sea:{route:'', sections:[{name:'一、国内段（起运港）', items:[]},{name:'二、主运费（海运）', items:[]},{name:'三、目的港段', items:[]},{name:'四、隐性费用', items:[]}]},
-      lcl:{sections:[{name:'一、国内段（起运港）', items:[]},{name:'二、主运费（海运）', items:[]},{name:'三、目的港段', items:[]},{name:'四、隐性费用', items:[]}]},
-      air:{route:'', sections:[{name:'一、国内段', items:[]},{name:'二、主运费（空运）', items:[]},{name:'三、目的港段', items:[]},{name:'四、隐性费用', items:[]}]},
-      courier:{route:'', sections:[{name:'一、取件 & 操作', items:[]},{name:'二、运费（按重量段）', items:[]},{name:'三、目的港 & 清关', items:[]},{name:'四、隐性费用', items:[]}]},
-      parcel:{route:'', sections:[{name:'一、国内操作', items:[]},{name:'二、干线运输', items:[]},{name:'三、隐性费用', items:[]}]},
+      sea:{route:'', sections:[{name:_ceSec('一、国内段（起运港）','1. Origin (port of loading)'), items:[]},{name:_ceSec('二、主运费（海运）','2. Main freight (sea)'), items:[]},{name:_ceSec('三、目的港段','3. Destination port'), items:[]},{name:_ceSec('四、隐性费用','4. Hidden costs'), items:[]}]},
+      lcl:{sections:[{name:_ceSec('一、国内段（起运港）','1. Origin (port of loading)'), items:[]},{name:_ceSec('二、主运费（海运）','2. Main freight (sea)'), items:[]},{name:_ceSec('三、目的港段','3. Destination port'), items:[]},{name:_ceSec('四、隐性费用','4. Hidden costs'), items:[]}]},
+      air:{route:'', sections:[{name:_ceSec('一、国内段','1. Origin'), items:[]},{name:_ceSec('二、主运费（空运）','2. Main freight (air)'), items:[]},{name:_ceSec('三、目的港段','3. Destination port'), items:[]},{name:_ceSec('四、隐性费用','4. Hidden costs'), items:[]}]},
+      courier:{route:'', sections:[{name:_ceSec('一、取件 & 操作','1. Pickup & handling'), items:[]},{name:_ceSec('二、运费（按重量段）','2. Freight (by weight band)'), items:[]},{name:_ceSec('三、目的港 & 清关','3. Destination & customs'), items:[]},{name:_ceSec('四、隐性费用','4. Hidden costs'), items:[]}]},
+      parcel:{route:'', sections:[{name:_ceSec('一、国内操作','1. Domestic handling'), items:[]},{name:_ceSec('二、干线运输','2. Main leg'), items:[]},{name:_ceSec('三、隐性费用','3. Hidden costs'), items:[]}]},
       notes:''
     };
     case 'commercial_quotation': return {
@@ -1296,13 +1308,9 @@ function ensureSaveChip() {
   if (!document.body) return null;
   el = document.createElement('div');
   el.id = 'save-chip';
+  el.className = 'save-chip';   // 样式全在 common.css，方便做移动端适配
   el.setAttribute('aria-live', 'polite');
   el.setAttribute('role', 'status');
-  el.style.cssText = 'position:fixed;top:64px;right:16px;z-index:9999;pointer-events:none;'
-    + 'display:flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;'
-    + 'background:rgba(22,163,74,.96);color:#fff;font-size:12.5px;font-weight:600;'
-    + 'box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transform:translateY(-6px);'
-    + 'transition:opacity .16s ease, transform .16s ease;';
   document.body.appendChild(el);
   return el;
 }
@@ -1311,14 +1319,12 @@ function showSaveChip(text, tone) {
   var el = ensureSaveChip();
   if (!el) return;
   el.textContent = text;
-  el.style.background = tone === 'warn' ? 'rgba(180,83,9,.96)' : 'rgba(22,163,74,.96)';
-  el.style.opacity = '1';
-  el.style.transform = 'translateY(0)';
+  el.classList.toggle('save-chip-warn', tone === 'warn');
+  el.classList.add('show');
   _saveChipState = 'shown';
   clearTimeout(_saveChipTimer);
   _saveChipTimer = setTimeout(function () {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(-6px)';
+    el.classList.remove('show');
     _saveChipState = 'idle';
   }, 1400);
 }
@@ -1442,7 +1448,9 @@ function renderTopBar() {
   h += '<div class="nav-left">';
   h += '<a href="index.html" class="logo">TRADE_OS v1.0</a>';
   if (!isHome && typeof DT !== 'undefined' && DOC_META[DT]) {
-    h += '<div class="breadcrumb">/ <span>' + esc(DOC_META[DT].titleZh) + '</span> &middot; ' + esc(DOC_META[DT].title) + '</div>';
+    // 面包屑只显示当前语言的名字：以前中英都写，英文模式下就是残留的中文
+    var crumb = lang === 'zh' ? DOC_META[DT].titleZh : DOC_META[DT].title;
+    h += '<div class="breadcrumb">/ <span>' + esc(crumb) + '</span></div>';
   }
   h += '</div><div class="nav-right">';
   if (isHome) {
@@ -1455,7 +1463,14 @@ function renderTopBar() {
     h += '<button class="nav-btn primary" onclick="doExportPdf(DT,data,\'preview-content\')">' + tr.exportPdf + '</button>';
   }
   h += '</div></nav>';
-  var existing = document.querySelector('.top-bar');
+  // 幂等替换：旧逻辑只找 .top-bar，可第一次渲染后页面里叫 .global-nav，
+  // 于是每调一次 renderTopBar 就再插一条顶栏（点「加载示例」/切语言/切主题都会触发），
+  // 视觉上多条顶栏堆叠、按钮点击还会触发多次。这里两种类名都认，并清掉多余节点。
+  var existing = document.querySelector('.top-bar') || document.querySelector('.global-nav');
+  var all = document.querySelectorAll('.top-bar, .global-nav');
+  for (var i = 1; i < all.length; i++) {
+    if (all[i].parentNode) all[i].parentNode.removeChild(all[i]);
+  }
   if (existing) {
     existing.outerHTML = h;
   } else {
@@ -1465,7 +1480,16 @@ function renderTopBar() {
 
 function renderHeader() {
   document.getElementById('page-title').textContent = DT_META.title;
-  document.getElementById('page-subtitle').textContent = DT_META.titleZh;
+  // 副标题是中文名。英文模式下标题已经是英文，再来一行中文就是残留 → 直接不显示。
+  var sub = document.getElementById('page-subtitle');
+  if (!sub) return;
+  if (lang === 'zh') {
+    sub.textContent = DT_META.titleZh;
+    sub.style.display = '';
+  } else {
+    sub.textContent = '';
+    sub.style.display = 'none';
+  }
 }
 
 function renderTabs() {
@@ -1504,7 +1528,7 @@ function injectBackButton() {
   var bar = document.querySelector('#panel-edit .action-bar-left');
   if (bar && !document.getElementById('btn-back-home')) {
     bar.insertAdjacentHTML('afterbegin',
-      '<a href="index.html" class="btn btn-sm" id="btn-back-home">← '
+      '<a href="index.html" class="btn btn-secondary btn-sm" id="btn-back-home">← '
       + (lang === 'zh' ? '返回主页' : 'Back to Home') + '</a>');
   }
 }
@@ -1801,6 +1825,13 @@ function migrateTmplData(dt, defaultFields, customizer) {
 // Per-file wrappers (renderTmplBar, renderTmplModal, doSaveTmplFromModal, setupTmplEvents)
 // call these with doc-type-specific constants.
 
+function tmplDisplayName(t, isZh) {
+  // 内置模板名在存档里是中文('完整版 (默认)')，英文界面直接显示就成了残留
+  if (!t) return '';
+  if (t.builtIn) return isZh ? '完整版（默认）' : 'Full Version (Default)';
+  return t.name;
+}
+
 function tmplRenderBar(dt, defaultFields) {
   var isZh = lang === 'zh';
   var data = ensureTmplData(dt, defaultFields);
@@ -1820,10 +1851,7 @@ function tmplRenderBar(dt, defaultFields) {
   data.templates.forEach(function(t) {
     var opt = document.createElement('option');
     opt.value = t.id;
-    var suffix = t.builtIn ? (isZh ? ' (默认)' : ' (Default)') : '';
-    // 模板名本身可能已含"(默认)"，避免出现「完整版 (默认) (默认)」
-    if (t.builtIn && /[（(]\s*(默认|Default)\s*[)）]/i.test(t.name)) suffix = '';
-    opt.textContent = t.name + suffix;
+    opt.textContent = tmplDisplayName(t, isZh);
     if (t.id === curId || (!curId && t.id === data.currentTemplateId)) opt.selected = true;
     sel.appendChild(opt);
   });

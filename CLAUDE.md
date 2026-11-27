@@ -16,7 +16,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 75 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 65 秒
+- **测试：** Playwright 冒烟/回归 95 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 85 秒
 
 ---
 
@@ -562,6 +562,48 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 ---
 
+## 移动端与多语言（B3 / B4 · 2026-11）
+
+### 移动端（≤640px）
+
+**全部媒体查询集中在 `common.css` 末尾那一个 `@media (max-width: 640px)` 块里**，页面自己不要写媒体查询。
+
+| 规则 | 原因 |
+|------|------|
+| `.global-nav` 内容全部 `white-space: nowrap`，面包屑 `overflow:hidden + ellipsis` | 顶栏是 52px 固定高，任何换行都会把「导出PDF」挤成「导/出/PDF」竖排 |
+| `.tab-bar` 横向滚动（`overflow-x:auto` + 按钮 `nowrap`） | 三列平分会把「Form Editor / 表单编辑」折成单字孤行 |
+| `.action-bar-left/right` 用 `grid auto-fit minmax(84px,1fr)` | 竖排堆叠太丑、挤成一行又太窄，两列网格最稳 |
+| `.input-field { font-size: 16px }` | iOS 对 <16px 的输入框会在聚焦时自动放大页面 |
+| `.items-table-container` 横向滚动 + `.items-table{min-width:620px}` | 宁可横滑，也别把列压成豆腐块 |
+| `#preview-container` 横向滚动；`.invoice-preview .field-row` 改上下两行 | `.field-label` 原来是 `min-width:145px` 的固定标签列，窄屏会把值挤成一列单字（实测值宽只剩 11px） |
+| `.doc-page { padding-top: 52px }` | 桌面是 60px，手机上多出的空白很明显 |
+
+⚠ **`.save-chip` 的位置/颜色/过渡全部在 CSS 里**（`#save-chip.save-chip` + `.show` 类），不要再用 `el.style.cssText` 写内联样式——内联样式优先级高于媒体查询，移动端就改不动了。
+
+⚠ **`renderTopBar()` 必须幂等**：它只查 `.top-bar` 是不够的（首次渲染后节点叫 `.global-nav`），2026-11 之前每调一次 `renderAll()` 就再插一条顶栏 —— 顶栏在流里堆叠、按钮点击还会触发多次。现在两种类名都认，并会删掉多余节点。改这里务必跑 `tests/mobile.spec.js` 之外的顶栏测试（见 `tests/i18n.spec.js` 里的渲染计数断言）。
+
+### 多语言（i18n）
+
+**约定：英文模式下界面外壳不许出现中文。** 判定口径：`#preview-container` 之外的所有可见文本 + `placeholder`/`title`。
+
+- 允许保留的只有「语言切换」类文案：`EN/中文`、`中文/English`、`Switch to 中文` —— 它们的语义就是"点它会切到中文"。
+- 中文模式下**双语标签保留**（`Form Editor / 表单编辑`、`+ Add Item / 添加项目`），英文模式下只显示英文（这两段分别是 `I18N.zh` / `I18N.en`，别复制串台）。
+- 新增文案：两个语言段都要加键；`I18N.en` 里放中文会被 `tests/i18n.spec.js` 直接拦下。
+- 单据预览内容按 `previewLang`，**不算界面残留**。
+
+已处理的几处历史残留：
+
+| 位置 | 以前 | 现在 |
+|------|------|------|
+| 顶栏面包屑 | `/ 商业发票 · Commercial Invoice` | 只显示当前语言的名字 |
+| 页面副标题 | 永远显示中文名 | 英文模式下隐藏（标题已是英文） |
+| 内置模板名 | 存档里固定 `完整版 (默认)` | `tmplDisplayName(t, isZh)` → `Full Version (Default)` |
+| 币种下拉 | `USD - 美元` | `currencyLabel(code, isZh)` + `CURRENCY_NAMES_EN` |
+| 成本估算分段名 | `一、国内段（起运港）` | `_ceSec(zh, en)` 建单据时按语言取 |
+| 首页工具卡片 | 英文名 + 一行中文名 | 英文模式不再补那行中文 |
+| 首页分组标题 | `单证生成` / `实用工具` | `I18N.en.sectionDoc/sectionUtil/sectionCert` 改成英文 |
+
+---
 ## 导出与周边能力
 
 ### PDF 导出（两条路径，2026-11 起以矢量为主）
@@ -774,7 +816,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（75 例，约 65 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（95 例，约 85 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -782,7 +824,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：75 个 Playwright 用例，跑一遍约 65 秒。**
+**已有自动化回归网：95 个 Playwright 用例，跑一遍约 85 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -797,8 +839,13 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/export.spec.js`（9）：CI/PL/TC/BL 的 Excel 有真实文件（>2KB）；PDF 打印文档结构、导出/打印/预览三个按钮都开矢量窗口、图片版 PDF 仍能落地
 - `tests/save.spec.js`（5）：初始化不弹提示、编辑后弹「已保存」并淡出、版本号递增、历史页显示最后保存、**输入未失焦切走也会补存**
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
+- `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
+- `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
 
-**写测试时的两个坑**：`#save-chip` 用 opacity 淡出，`toBeVisible()` 对 `opacity:0` 仍为真 —— 要断言 `getComputedStyle(el).opacity`；用 `el.value = x` 直接赋值**不会**让浏览器认为值变了，blur 不触发 `change`，要测「输入后丢焦」必须用真实键盘 `page.keyboard.type()`。
+**写测试时的三个坑**：
+- i18n 测试不要用 `addInitScript` 设 `app_lang` —— 它每次导航都会重跑，切语言后 reload 立刻把语言改回去，测出来永远是同一语言。要 `page.evaluate` 写 localStorage 再 `page.reload()`。
+- `#lang-btn` 的 `EN/中文`、`#btn-preview-lang` 的 `Switch to 中文` 是"点它会切到中文"的提示语，必须进白名单，否则被判成残留。
+- `#save-chip` 用 opacity 淡出，`toBeVisible()` 对 `opacity:0` 仍为真，要断言 `getComputedStyle(el).opacity`；`el.value = x` 直接赋值不会让浏览器认为值变了（blur 不触发 change），测「输入后丢焦」必须用真实键盘 `page.keyboard.type()`。
 
 **改动 `common.js` / `common.css` / `excel-export.js` 后必须跑全量**——这三处被 19 页共用，是"改一处坏一处"的主要来源。
 
@@ -877,5 +924,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 | 2026-11-26 | **修复导出 PDF 左右无页边距**：用户用 Microsoft Print to PDF 时 CSS `@page` margin 被驱动忽略（实测内容顶到纸张边缘、左右 0mm，且整页被转成描边路径、文字不可搜索）。改为左右留白由 `.print-doc{padding:0 13mm}` 提供（任何驱动都生效），上下留白交给 `@page`；页脚屏幕上走正常流、打印时 `position:fixed`；提示条明确劝阻系统虚拟打印机 |
 | 2026-11-26 | **阶段 B1 导出管线 v2**：默认改走矢量打印（`buildPrintDocument()` + `exportPdfVector()`），位图 html2pdf 降级为预览页的「图片版 PDF」按钮（由 `injectPdfExtras()` 注入，19 页未改 HTML）。实测：CI/PL/BL 各 1 页且页脚齐全，40 行明细跨 3 页时表头每页重复；同一张发票矢量 166KB vs 位图 392KB |
 | 2026-11-27 | **阶段 B2 保存反馈 + 导出前体检**：`saveDocData` 写入 `doc_meta`（版本/时间/字节/指纹）并在用户编辑后弹「已保存 HH:MM」胶囊；`visibilitychange`/`pagehide` 主动 blur 兜底保存未失焦的最后一次输入；`EXPORT_CHECKS` 按单据类型做通用体检（单号/明细/金额/日期顺序/毛净重），PDF 与 Excel 共用。测试 66→75 例 |
+| 2026-11-27 | **阶段 B3 移动端适配**：全部媒体查询集中到 common.css 末尾 `@media (max-width:640px)`；顶栏强制单行 + 面包屑省略号（原来「导出PDF」被挤成竖排）、标签栏横向滚动、操作栏两列网格、输入框 16px（iOS 聚焦不放大）、商品表/预览横向滚动、预览字段行改上下排（`.field-label` 的 145px 固定列会把值挤成一列单字）。顺带修掉 **`renderTopBar()` 不幂等**：每调一次 `renderAll()` 就多插一条顶栏（点「加载示例」/切语言/切主题都会触发） |
+| 2026-11-27 | **阶段 B4 i18n 收口**：约定「英文模式界面外壳不许有中文」。修掉面包屑（中英并排）、页面副标题（永远中文）、内置模板名（存档固定中文）、币种下拉（`USD - 美元`）、成本估算分段默认名、首页工具卡片与分组标题；`I18N.en` 里的双语串改成纯英文，中文模式的双语标签保留。测试 75→95 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

@@ -475,7 +475,7 @@ function renderForm() {
   html += labelInput((isZh ? '付款条件' : 'Payment Terms') + ' *', d.paymentTerms, 'paymentTerms', 'T/T, L/C');
   }
   if (isFld('currency')) {
-  html += labelSelect(isZh ? '币种' : 'Currency', d.currency, 'currency', CURRENCIES.map(function(c) { return [c, c + ' - ' + CURRENCY_NAMES[c]]; }));
+  html += labelSelect(isZh ? '币种' : 'Currency', d.currency, 'currency', CURRENCIES.map(function(c) { return [c, currencyLabel(c, isZh)]; }));
   }
   if (isFld('invoice.exportCountry')) {
   html += labelInput(isZh ? '出口国家' : 'Country of Export', d.exportCountry, 'exportCountry', isZh ? '如: China' : 'e.g. China');

@@ -1089,3 +1089,83 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
 @media (max-width: 960px) { .stats-row { grid-template-columns: repeat(2,1fr); } .mid-row { grid-template-columns: 1fr; } .tools-grid { grid-template-columns: repeat(3,1fr); } }
 @media (max-width: 600px) { .tools-grid { grid-template-columns: repeat(2,1fr); } }
 @media print { .global-nav, .sidebar, .tmpl-panel, .tab-bar, .doc-header, .action-bar, #panel-edit, #panel-history, .bottom-cta, .page-footer, .faq-section, .breadcrumb { display: none !important; } #panel-preview { display: block !important; } body { background: #fff !important; color: #000 !important; padding: 0 !important; } #preview-container { padding: 0 !important; margin: 0 !important; } .preview-content { padding: 0 !important; } @page { size: A4 portrait; margin: 5mm; } }
+
+/* ===== 保存提示胶囊 ===== */
+.save-chip {
+  position: fixed; top: 64px; right: 16px; z-index: 9999; pointer-events: none;
+  display: flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px;
+  background: rgba(22, 163, 74, .96); color: #fff; font-size: 12.5px; font-weight: 600;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  opacity: 0; transform: translateY(-6px);
+  transition: opacity .16s ease, transform .16s ease;
+}
+.save-chip.show { opacity: 1; transform: translateY(0); }
+.save-chip.save-chip-warn { background: rgba(180, 83, 9, .96); }
+
+/* ===== 移动端（≤640px）=====
+   19 页共用这一段，页面自己不用写媒体查询。
+   原则：顶栏/标签/按钮不许被挤成竖排，输入框 16px（iOS 聚焦不放大），
+   商品表横向滚动而不是把列压成豆腐块。 */
+@media (max-width: 640px) {
+  /* 顶栏：横向单行 + 面包屑省略号截断 */
+  .global-nav { padding: 0 12px; gap: 6px; }
+  .global-nav .nav-left { gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+  .global-nav .logo { white-space: nowrap; font-size: .68rem; flex: 0 0 auto; }
+  .global-nav .breadcrumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: .72rem; }
+  .global-nav .nav-right { gap: 2px; flex: 0 0 auto; }
+  .global-nav .nav-btn { padding: 6px 7px; font-size: .72rem; white-space: nowrap; }
+  .global-nav .nav-btn.primary { padding: 6px 9px; }
+  .global-nav .nav-item { font-size: .72rem; }
+
+  /* 页面骨架 */
+  .doc-page { padding-top: 52px; }
+  .doc-page-content { padding: 12px 13px 32px; }
+
+  .doc-header { margin-bottom: 14px; }
+  .doc-header h1 { font-size: 1.3rem; line-height: 1.25; }
+  #page-subtitle { font-size: .8rem; }
+
+  /* 标签页：横向滚动，别把「Form Editor / 表单编辑」折成单字孤行 */
+  .tab-bar { margin-bottom: 14px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tab-bar::-webkit-scrollbar { display: none; }
+  .tab-btn { padding: 10px 12px; font-size: .74rem; line-height: 1.25; white-space: nowrap; flex: 0 0 auto; }
+
+  /* 操作栏：按两列铺开，不再一列竖排 + 参差不齐 */
+  .action-bar { gap: 8px; margin-bottom: 12px; }
+  .action-bar-left, .action-bar-right { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+  .action-bar .btn { justify-content: center; text-align: center; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+
+  /* 表单 */
+  .section-card { padding: 13px; }
+  .input-field { font-size: 16px; }
+  .form-label { font-size: .8rem; }
+  .tmpl-bar { gap: 6px; padding: 8px 10px; }
+  .tmpl-bar .tmpl-select, .tmpl-bar select { max-width: 48vw; }
+
+  /* 商品表：允许横向滚动 */
+  .items-table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .items-table { min-width: 620px; }
+
+  /* 预览：A4 内容保留原样，交给容器横向滚动；字段行的 145px 固定标签列在手机上
+     会把值挤成一列单字，所以窄屏改成上下两行。 */
+  #preview-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .invoice-preview, .preview-content { padding: 12px 10px; font-size: 11px; }
+  .invoice-preview table, .preview-content table { font-size: 11px; }
+  .invoice-preview .two-col { flex-direction: column; gap: 14px; }
+  .invoice-preview .field-row { flex-direction: column; margin-bottom: 8px; }
+  .invoice-preview .field-label { min-width: 0; }
+  .invoice-preview .field-value { word-break: break-word; }
+  .save-chip { top: 58px; right: 10px; font-size: 12px; }
+
+  /* 首页 */
+  .container { padding: 18px 13px 40px; }
+  .hero { flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px 16px; }
+  .hero-left h1 { font-size: 1.15rem; }
+  .hero-right { display: flex; gap: 14px; }
+  .ai-bar { padding: 12px 14px; gap: 8px; }
+  .ai-bar .ai-input { font-size: 16px; min-width: 0; }
+  .stats-row { gap: 10px; }
+  .stat-card { padding: 14px; }
+  .page-layout { flex-direction: column; padding: 14px 13px 40px; }
+  .sidebar, .tmpl-panel { width: 100%; }
+}

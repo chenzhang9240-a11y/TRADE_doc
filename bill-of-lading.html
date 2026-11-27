@@ -190,7 +190,7 @@ function renderTmplBar(){
   h+='<button class="btn btn-secondary btn-sm" onclick="window._showTmplConfig()" title="'+(isZh?'字段配置':'Field Config')+'">⚙ '+(isZh?'字段配置':'Fields')+'</button>';
   h+='<span class="tmpl-label">'+(isZh?'模板:':'Template:')+'</span>';
   h+='<select class="input-field tmpl-select" id="tmpl-select" onchange="window._switchTmpl(this.value)">';
-  templates.forEach(function(t){h+='<option value="'+esc(t.id)+'"'+(t.id===currId?' selected':'')+'>'+esc(t.name)+'</option>';});
+  templates.forEach(function(t){h+='<option value="'+esc(t.id)+'"'+(t.id===currId?' selected':'')+'>'+esc(tmplDisplayName(t,isZh))+'</option>';});
   h+='</select>';
   h+='<button class="btn btn-secondary btn-sm" onclick="window._saveCurrTmpl()">💾 '+(isZh?'保存':'Save')+'</button>';
   h+='<button class="btn btn-secondary btn-sm" onclick="window._newTmpl()">+ '+(isZh?'新建':'New')+'</button>';
