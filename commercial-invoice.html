@@ -383,7 +383,7 @@ function renderForm() {
   html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));">';
   if (isFld('shipper.company')) {
   html += '<div class="form-label">' + (isZh ? '公司' : 'Company') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<input class="input-field" value="' + esc(d.shipperName) + '" onchange="window._ciSet(\'shipperName\',this.value)" placeholder="' + (isZh ? '公司名称' : 'Company name') + '">';
+  html += '<input class="input-field" value="' + esc(d.shipperCompany) + '" onchange="window._ciSet(\'shipperCompany\',this.value)" placeholder="' + (isZh ? '公司名称' : 'Company name') + '">';
   }
   if (isFld('shipper.address')) {
   html += '<div class="form-label">' + (isZh ? '地址' : 'Address') + ' <span style="color:#dc2626;">*</span></div>';

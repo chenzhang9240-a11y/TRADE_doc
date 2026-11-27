@@ -98,6 +98,15 @@ function init(){applyTheme();var s=loadDocData(DT);
   } else { data = s ? s : getDefaultDoc(DT); }renderAll();}
   injectPageFaq();
 function makeCurOpts(sel){var h='';CURRENCIES.forEach(function(c){h+='<option value="'+c+'"'+(c===sel?' selected':'')+'>'+c+'</option>';});return h;}
+// 汇率来源提示：手动输入 / 实时汇率 + 取价时间
+function rateHintHtml(d,isZh){
+  if(!d.rateUpdatedAt) return isZh?'手动输入，或点 ↻ 取实时汇率':'Enter manually, or click ↻ for the live rate';
+  var t=new Date(d.rateUpdatedAt);
+  var hh=(t.getHours()<10?'0':'')+t.getHours(), mm=(t.getMinutes()<10?'0':'')+t.getMinutes();
+  var when=(t.getMonth()+1)+'/'+t.getDate()+' '+hh+':'+mm;
+  var src=d.rateSource||'exchangerate-api.com';
+  return isZh ? ('实时汇率 · '+when+' · '+src) : ('Live rate · '+when+' · '+src);
+}
 function renderForm(){
   var tr=I18N[lang],isZh=lang==='zh',d=data;
   document.getElementById('btn-load-sample').textContent=tr.loadSample;document.getElementById('btn-clear').textContent=tr.clear;
@@ -115,7 +124,7 @@ function renderForm(){
   h+='<div class="section-card"><h3>'+fB(isZh?'单笔换算':'Single Conversion','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));">';
   h+='<div><div class="form-label">'+(isZh?'源货币':'From Currency')+'</div><select class="input-field" onchange="window._ccSet(\'baseCurrency\',this.value)">'+makeCurOpts(d.baseCurrency)+'</select></div>';
   h+='<div><div class="form-label">'+(isZh?'目标货币':'To Currency')+'</div><select class="input-field" onchange="window._ccSet(\'targetCurrency\',this.value)">'+makeCurOpts(d.targetCurrency)+'</select></div>';
-  h+='<div><div class="form-label">'+(isZh?'汇率':'Exchange Rate')+'</div><div style="display:flex;gap:4px;"><input class="input-field" style="flex:1;" type="number" step="0.0001" value="'+esc(d.exchangeRate)+'" onchange="window._ccSet(\'exchangeRate\',this.value)" placeholder="'+(isZh?'手动输入':'Enter rate')+'"><button class="btn btn-secondary btn-sm" onclick="window._ccFetchLiveRate()" title="'+(isZh?'获取实时汇率':'Fetch live rate')+'">↻</button></div></div>';
+  h+='<div><div class="form-label">'+(isZh?'汇率':'Exchange Rate')+'</div><div style="display:flex;gap:4px;"><input class="input-field" style="flex:1;" type="number" step="0.0001" value="'+esc(d.exchangeRate)+'" onchange="window._ccSet(\'exchangeRate\',this.value)" placeholder="'+(isZh?'手动输入':'Enter rate')+'"><button class="btn btn-secondary btn-sm" onclick="window._ccFetchLiveRate()" title="'+(isZh?'获取实时汇率':'Fetch live rate')+'" aria-label="'+(isZh?'获取实时汇率':'Fetch live rate')+'">↻</button></div>'+rateHintHtml(d,isZh)+'</div>';
   h+='<div><div class="form-label">'+(isZh?'金额':'Amount')+'</div><input class="input-field" type="number" step="0.01" value="'+esc(d.amount)+'" onchange="window._ccSet(\'amount\',this.value)" placeholder="1000"></div>';
   var result=d.amount&&d.exchangeRate?(parseFloat(d.amount)*parseFloat(d.exchangeRate)).toFixed(2):'';
   h+='<div><div class="form-label">'+(isZh?'换算结果':'Result')+'</div><div style="padding:10px;font-size:18px;font-weight:700;color:var(--primary);">'+(result||'—')+' '+esc(d.targetCurrency)+'</div></div>';
@@ -195,6 +204,8 @@ function fetchLiveRate(from,to,isBatch,idx){
       var rate=d.rates[to];
       if(!rate)throw new Error('Rate not found for '+to);
       if(isBatch){data.items[idx].rate=rate.toString();}else{data.exchangeRate=rate.toString();}
+      // 记下取价时间与来源：以前界面上只有一个 ↻，用户不知道这个数字是什么时候取的
+      data.rateUpdatedAt=Date.now();data.rateSource='exchangerate-api.com';
       saveDocData(DT,data);renderForm();renderPreview();
     })
     .catch(function(err){

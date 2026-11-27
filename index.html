@@ -60,13 +60,13 @@ function renderGrid(group) {
 
 function renderRecentDocs() {
   var docs = getRecentDocuments(6);
-  if (!docs.length) return '<div class="doc-row" style="justify-content:center;color:var(--text-muted);font-size:0.82rem;padding:20px">No records yet.</div>';
+  if (!docs.length) return '<div class="doc-row" style="justify-content:center;color:var(--text-muted);font-size:0.82rem;padding:20px">' + (getLang() === 'zh' ? '暂无记录' : 'No records yet.') + '</div>';
   return docs.map(function(d) {
     return '<div class="doc-row" onclick="window.location.href=' + "'" + d.page + "'" + '">'
       + '<div class="doc-icon">' + (TOOL_ICONS[d.dt] || '\ud83d\udcc4') + '</div>'
-      + '<div class="doc-info"><div class="doc-name">' + d.title + (d.ref ? ' — ' + d.ref : '') + '</div>'
-      + '<div class="doc-meta">' + d.summary + '</div></div>'
-      + '<div class="doc-time">' + getTimeAgo(d.updatedAt) + '</div></div>';
+      + '<div class="doc-info"><div class="doc-name">' + esc(d.title) + (d.ref ? ' — ' + esc(d.ref) : '') + '</div>'
+      + '<div class="doc-meta">' + esc(d.summary) + '</div></div>'
+      + '<div class="doc-time">' + esc(getTimeAgo(d.updatedAt)) + '</div></div>';
   }).join('');
 }
 

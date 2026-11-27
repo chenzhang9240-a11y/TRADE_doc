@@ -16,7 +16,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 95 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 85 秒
+- **测试：** Playwright 冒烟/回归 103 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 95 秒
 
 ---
 
@@ -604,6 +604,36 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | 首页分组标题 | `单证生成` / `实用工具` | `I18N.en.sectionDoc/sectionUtil/sectionCert` 改成英文 |
 
 ---
+
+## 基础卫生（2026-11 收尾批）
+
+这一批都是「不影响主流程但迟早咬人」的问题，改动分散但每处都很小。
+
+### 单一实现：不要重复定义同名函数
+`common.js` 里曾有两份 `getDocRef` —— JS 后定义覆盖先定义的，于是**先写的那份带 14 个 case 的实现是死代码**，实际生效的是后写那份只认 4 种单证的版本。结果 `proforma_invoice` / `commercial_quotation` / `cost_estimation` 的导出文件名拿不到单号（实测返回 `''`）。现在合并成一份，并加 `if (!data) return ''`。
+
+改 `common.js` 前可以顺手跑一次重复定义扫描：统计 `^function xxx` / `^var xxx =` 是否出现两次。
+
+### 无障碍（a11y）
+- `enhanceA11y()`（common.js）在 `renderAll()` 末尾调用，给 `#form-container` 里的 input/select/textarea 补 `aria-label`：
+  1. 字段名取**紧邻的前一个兄弟** `.form-label`（`field-grid` 是平铺布局，label 与 input 同级，**不是**父子）；去掉末尾的 `*`。
+  2. 明细表里的输入框用同列表头 `<th>`，要先把 `.col-label-cn` 那个 span 摘掉，否则会念成「唛头唛头」。
+  3. 兜底用 `placeholder`。
+- 只有图标（文字 ≤2 字符）的按钮，用 `title` 兜底成 `aria-label`。
+- ⚠ 不要给页面加 `for/id`——19 页 × 几十个字段，改一遍就是几百处改动；这个函数一处搞定，新增字段自动带上。
+
+### 首页统计与展示
+- `getDashboardStats().templateCount` **只数 `builtIn === false` 的模板**。以前是数 `_templates_v1` 这个 key 的个数，6 个页面的内置模板就被算成「已保存模板 6」。
+- 首页最近文档的所有字段都要 `esc()`（`title`/`ref`/`summary` 都来自用户输入，`ref` 是发票号）。
+- `getTimeAgo()` 走语言：中文「刚刚 / N 分钟前 / N 小时前 / N 天前」，英文保持 `just now / Nh ago`。
+- `getRecentDocuments()` 的 `title` 按界面语言给（同时保留 `titleZh`/`titleEn`）。
+
+### 汇率来源
+- 取到实时汇率后写 `data.rateUpdatedAt` / `data.rateSource`，界面上 `rateHintHtml()` 显示「实时汇率 · 11/27 12:37 · exchangerate-api.com」；没有时间戳时提示「手动输入，或点 ↻ 取实时汇率」。
+- `↻` 按钮补 `aria-label`（与 `title` 同文案）。
+
+---
+
 ## 导出与周边能力
 
 ### PDF 导出（两条路径，2026-11 起以矢量为主）
@@ -816,7 +846,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（95 例，约 85 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（103 例，约 95 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -824,7 +854,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：95 个 Playwright 用例，跑一遍约 85 秒。**
+**已有自动化回归网：103 个 Playwright 用例，跑一遍约 95 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -841,6 +871,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
 - `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
 - `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
+- `tests/hygiene.spec.js`（8）：CI 公司字段不串到 shipperName、PI/CQ/成本估算能取到单号、表单与明细表都有 aria-label、图标按钮有 aria-label、首页模板数只算自定义、最近文档转义（`<img onerror>` 不执行）、相对时间中文、汇率提示带取价时间
 
 **写测试时的三个坑**：
 - i18n 测试不要用 `addInitScript` 设 `app_lang` —— 它每次导航都会重跑，切语言后 reload 立刻把语言改回去，测出来永远是同一语言。要 `page.evaluate` 写 localStorage 再 `page.reload()`。
@@ -926,5 +957,6 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 | 2026-11-27 | **阶段 B2 保存反馈 + 导出前体检**：`saveDocData` 写入 `doc_meta`（版本/时间/字节/指纹）并在用户编辑后弹「已保存 HH:MM」胶囊；`visibilitychange`/`pagehide` 主动 blur 兜底保存未失焦的最后一次输入；`EXPORT_CHECKS` 按单据类型做通用体检（单号/明细/金额/日期顺序/毛净重），PDF 与 Excel 共用。测试 66→75 例 |
 | 2026-11-27 | **阶段 B3 移动端适配**：全部媒体查询集中到 common.css 末尾 `@media (max-width:640px)`；顶栏强制单行 + 面包屑省略号（原来「导出PDF」被挤成竖排）、标签栏横向滚动、操作栏两列网格、输入框 16px（iOS 聚焦不放大）、商品表/预览横向滚动、预览字段行改上下排（`.field-label` 的 145px 固定列会把值挤成一列单字）。顺带修掉 **`renderTopBar()` 不幂等**：每调一次 `renderAll()` 就多插一条顶栏（点「加载示例」/切语言/切主题都会触发） |
 | 2026-11-27 | **阶段 B4 i18n 收口**：约定「英文模式界面外壳不许有中文」。修掉面包屑（中英并排）、页面副标题（永远中文）、内置模板名（存档固定中文）、币种下拉（`USD - 美元`）、成本估算分段默认名、首页工具卡片与分组标题；`I18N.en` 里的双语串改成纯英文，中文模式的双语标签保留。测试 75→95 例 |
+| 2026-11-27 | **基础卫生小批**：① 删掉重复的 `getDocRef`（后者覆盖前者，导致 PI/CQ/成本估算导出文件名缺单号）；② 修 CI「公司」字段绑到 `shipperName` 的数据 bug；③ `enhanceA11y()` 一处给 19 页所有表单补 `aria-label`（含明细表用列名、去 `.col-label-cn` 重复）；④ 首页模板数只算自定义模板、最近文档全字段 `esc()`、相对时间中文化；⑤ 汇率 ↻ 补 `aria-label` + 「实时汇率 · 时间 · 来源」提示。测试 95→103 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

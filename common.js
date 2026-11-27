@@ -1249,23 +1249,26 @@ window._exportPdf = function() {
 };
 
 function getDocRef(dt, data) {
+  // 注意：本文件里曾经有两份 getDocRef，后定义的会覆盖先定义的，
+  // 结果 PI / CQ / 成本估算 的 PDF/Excel 文件名拿不到单号。合并成这一份。
+  if (!data) return '';
   switch(dt) {
-    case 'commercial_invoice': return data.invoiceNo;
-    case 'cost_estimation': return data.projectRef;
-    case 'commercial_quotation': return data.quotationNo;
-    case 'packing_list': return data.invoiceNo;
-    case 'proforma_invoice': return data.proformaInvoiceNo;
-    case 'trade_contract': return data.contractNo;
-    case 'certificate_of_origin': return data.invoiceNo;
-    case 'bill_of_lading': return data.blNo;
-    case 'insurance_policy': return data.policyNo;
-    case 'customs_declaration': return data.invoiceNo;
-    case 'inspection_certificate': return data.certificateNo;
-    case 'fumigation_certificate': return data.certificateNo;
-    case 'beneficiary_certificate': return data.lcNo;
-    case 'shipper_letter_instruction': return data.clientName;
-    case 'commercial_packing_list': return data.invoiceNo;
-    default: return '';
+    case 'commercial_invoice': return data.invoiceNo || '';
+    case 'cost_estimation': return data.projectRef || data.projectName || '';
+    case 'commercial_quotation': return data.quotationNo || '';
+    case 'packing_list': return data.invoiceNo || '';
+    case 'proforma_invoice': return data.proformaInvoiceNo || data.invoiceNo || '';
+    case 'trade_contract': return data.contractNo || '';
+    case 'certificate_of_origin': return data.invoiceNo || '';
+    case 'bill_of_lading': return data.blNo || '';
+    case 'insurance_policy': return data.policyNo || data.invoiceNo || '';
+    case 'customs_declaration': return data.invoiceNo || data.contractNo || '';
+    case 'inspection_certificate': return data.certificateNo || '';
+    case 'fumigation_certificate': return data.certificateNo || '';
+    case 'beneficiary_certificate': return data.lcNo || '';
+    case 'shipper_letter_instruction': return data.clientName || '';
+    case 'commercial_packing_list': return data.invoiceNo || '';
+    default: return data.referenceNo || data.invoiceNo || '';
   }
 }
 
@@ -1548,6 +1551,69 @@ function renderClearModal() {
 }
 
 // 历史页顶部显示「最后保存」：让用户对"数据到底存没存"有确定感
+// 取一个元素"该念给读屏听"的字段名
+function _a11yLabelFor(el) {
+  // 1) 普通字段：.form-label 与 input 是兄弟节点（field-grid 平铺布局）
+  var node = el;
+  for (var level = 0; level < 3 && node; level++) {
+    var sib = node.previousElementSibling;
+    for (var k = 0; k < 2 && sib; k++) {
+      if (sib.classList && sib.classList.contains('form-label')) {
+        return (sib.textContent || '').replace(/\s*\*+\s*$/, '').trim();
+      }
+      sib = sib.previousElementSibling;
+    }
+    node = node.parentElement;
+    if (!node || node.id === 'form-container') break;
+  }
+  // 2) 明细表：用同列表头，去掉英文模式下重复的中文 span
+  var td = el.closest('td');
+  var table = el.closest('table');
+  if (td && table) {
+    var th = table.querySelectorAll('thead th')[td.cellIndex];
+    if (th) {
+      var clone = th.cloneNode(true);
+      var cnSpan = clone.querySelector('.col-label-cn');
+      var cnText = cnSpan ? (cnSpan.textContent || '').trim() : '';
+      if (cnSpan && cnSpan.parentNode) cnSpan.parentNode.removeChild(cnSpan);
+      var main = (clone.textContent || '').trim();
+      if (main) return main;
+      if (cnText) return cnText;
+    }
+  }
+  // 3) 兜底 placeholder
+  return el.placeholder || '';
+}
+
+// ===== 无障碍增强（2026-11）=====
+// 全站表单用的是 <div class="form-label"> + <input>，两者没有 for/id 关联，
+// 读屏软件念不出字段名（实测 205 个输入里 204 个没关联）。这里统一在渲染后补
+// aria-label，19 个页面都不用改结构。
+function enhanceA11y() {
+  var root = document.getElementById('form-container');
+  if (root) {
+    var fields = root.querySelectorAll('input, select, textarea');
+    for (var i = 0; i < fields.length; i++) {
+      var el = fields[i];
+      if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) continue;
+      if (el.type === 'hidden' || el.type === 'file') continue;
+      var text = _a11yLabelFor(el);
+      if (text) el.setAttribute('aria-label', text);
+    }
+  }
+
+  // 纯图标按钮（↻ × ⚙ 这类）用 title 兜底，否则读屏只念「button」
+  var btns = document.querySelectorAll('button');
+  for (var b = 0; b < btns.length; b++) {
+    var btn = btns[b];
+    if (btn.getAttribute('aria-label')) continue;
+    var t = (btn.textContent || '').trim();
+    if (!t || t.length > 2) continue;
+    var tip = btn.getAttribute('title');
+    btn.setAttribute('aria-label', tip || t);
+  }
+}
+
 function injectHistoryMeta() {
   var panel = document.getElementById('panel-history');
   if (!panel) return;
@@ -1579,6 +1645,8 @@ function renderAll() {
   // 预览页操作栏补「图片版 PDF」入口（幂等，重复调用不会叠按钮）
   injectPdfExtras();
   injectHistoryMeta();
+  // 表单渲染完再补无障碍标签（明细表的表头此刻才拿得到）
+  enhanceA11y();
 }
 
 // ===== Template Management =====
@@ -2091,20 +2159,18 @@ function getDashboardStats() {
     if (key.indexOf(uid + '_doc_snapshots_') === 0) {
       try { var snaps = JSON.parse(localStorage.getItem(key)); if (Array.isArray(snaps)) snaps.forEach(function(s) { if (s._createdAt && s._createdAt >= monthStart) monthExportCount++; }); } catch(e) {}
     }
-    if (key.indexOf('_templates_v1') !== -1) templateCount++;
+    if (key.indexOf('_templates_v1') !== -1) {
+      // 只数用户自定义的模板：以前是数 key 的个数，于是 6 个页面各一条内置模板
+      // 就被算成「已保存模板 6」，用户一个模板都没建过。
+      try {
+        var td = JSON.parse(localStorage.getItem(key));
+        ((td && td.templates) || []).forEach(function (t) { if (t && !t.builtIn) templateCount++; });
+      } catch (e) {}
+    }
   }
   return { docCount: docCount, monthDocCount: monthDocCount, templateCount: templateCount, monthExportCount: monthExportCount };
 }
 
-function getDocRef(dt, data) {
-  switch(dt) {
-    case 'commercial_invoice': return data.invoiceNo || '';
-    case 'packing_list': return data.packingListNo || data.invoiceNo || '';
-    case 'bill_of_lading': return data.blNo || '';
-    case 'trade_contract': return data.contractNo || '';
-    default: return data.referenceNo || data.invoiceNo || '';
-  }
-}
 
 function getDocSummary(dt, data) {
   switch(dt) {
@@ -2117,6 +2183,8 @@ function getDocSummary(dt, data) {
 
 function getRecentDocuments(limit) {
   var uid = getUserId();
+  // 标题按界面语言取：以前固定写死 titleZh，切到英文后首页最近文档仍是中文名
+  var isZh = typeof getLang === 'function' ? getLang() === 'zh' : true;
   var docs = [];
   for (var i = 0; i < localStorage.length; i++) {
     var key = localStorage.key(i);
@@ -2125,7 +2193,7 @@ function getRecentDocuments(limit) {
         var d = JSON.parse(localStorage.getItem(key));
         var dt = key.replace(uid + '_doc_data_', '');
         var meta = DOC_META[dt];
-        if (meta) docs.push({ dt: dt, page: meta.page, title: meta.titleZh, titleEn: meta.title, updatedAt: d._updatedAt || 0, ref: getDocRef(dt, d), summary: getDocSummary(dt, d) });
+        if (meta) docs.push({ dt: dt, page: meta.page, title: isZh ? meta.titleZh : meta.title, titleZh: meta.titleZh, titleEn: meta.title, updatedAt: d._updatedAt || 0, ref: getDocRef(dt, d), summary: getDocSummary(dt, d) });
       } catch(e) {}
     }
   }
@@ -2135,10 +2203,17 @@ function getRecentDocuments(limit) {
 
 function getTimeAgo(ts) {
   if (!ts) return '';
+  var isZh = typeof getLang === 'function' ? getLang() === 'zh' : true;
   var diff = Date.now() - ts;
   var mins = Math.floor(diff / 60000);
   var hours = Math.floor(diff / 3600000);
   var days = Math.floor(diff / 86400000);
+  if (isZh) {
+    if (mins < 1) return '刚刚';
+    if (mins < 60) return mins + ' 分钟前';
+    if (hours < 24) return hours + ' 小时前';
+    return days + ' 天前';
+  }
   if (mins < 1) return 'just now';
   if (mins < 60) return mins + ' min ago';
   if (hours < 24) return hours + 'h ago';
