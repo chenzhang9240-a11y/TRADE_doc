@@ -1,13 +1,32 @@
 // ===== Excel Export Module (requires common.js + ExcelJS CDN) =====
 
+// ExcelJS 加载：优先本地 exceljs.bundle.min.js（2026-11 B5 离线化），
+// 只有本地文件缺失/损坏时才回落到 CDN。以前只有 CDN，断网就导不出 Excel。
+var _EXCELJS_SRC = ['exceljs.bundle.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'];
+
 function ensureExcelJs() {
   if (typeof ExcelJS !== 'undefined') return Promise.resolve();
   return new Promise(function(resolve, reject) {
-    var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
-    s.onload = function() { resolve(); };
-    s.onerror = function() { reject(new Error('Failed to load ExcelJS')); };
-    document.head.appendChild(s);
+    var i = 0;
+    function tryNext() {
+      if (i >= _EXCELJS_SRC.length) {
+        reject(new Error('Failed to load ExcelJS'));
+        return;
+      }
+      var src = _EXCELJS_SRC[i++];
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function() {
+        if (typeof ExcelJS !== 'undefined') resolve();
+        else tryNext();
+      };
+      s.onerror = function() {
+        console.warn('[TRADE_doc] ExcelJS 加载失败，尝试下一个源:', src);
+        tryNext();
+      };
+      document.head.appendChild(s);
+    }
+    tryNext();
   });
 }
 

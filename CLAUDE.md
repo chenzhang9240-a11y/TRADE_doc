@@ -12,11 +12,11 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **仓库：** https://github.com/chenzhang9240-a11y/TRADE_doc
 - **技术栈：** 原生 HTML/CSS/JavaScript — **纯前端、无构建工具、无框架、无后端**
 - **PDF 导出：** 默认矢量（`exportPdfVector()` → 浏览器打印 → 「另存为 PDF」，文字可搜索）；位图（`html2pdf.bundle.min.js` + `doExportPdfRaster()`）保留为预览页的「图片版 PDF」
-- **Excel 导出：** `excel-export.js` + `exceljs@4.4.0`（cdn.jsdelivr.net 加载）→ `doExportExcel()`
+- **Excel 导出：** `excel-export.js` + `exceljs@4.4.0`（**本地 exceljs.bundle.min.js**，CDN 仅作兜底）→ `doExportExcel()`
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 103 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 95 秒
+- **测试：** Playwright 冒烟/回归 108 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 100 秒
 
 ---
 
@@ -51,7 +51,9 @@ TRADE_doc/
 ├── common.js                   109KB  # ★ 共享逻辑（1720 行）
 ├── common.css                   53KB  # ★ 共享样式（1090 行，含深色主题 + 打印样式）
 ├── excel-export.js              66KB  #   Excel 导出（1520 行，每种单证一个渲染器）
+├── exceljs.bundle.min.js      925KB  #   ExcelJS 4.4.0 本地副本（离线导出 Excel）
 ├── html2pdf.bundle.min.js      906KB  #   PDF 生成库（本地文件）
+├── sw.js                        3KB  #   Service Worker（离线缓存，仅真实域名注册）
 │
 ├── llms.txt / llms-full.txt           #   供 LLM 抓取的项目说明
 ├── robots.txt                         #   站点爬虫规则
@@ -634,6 +636,30 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 ---
 
+## 离线可用（B5 · 2026-11）
+
+「纯本地、不上传」是产品叙事，但之前有 3 个出网点，断网就残废。现在：
+
+| 依赖 | 处理 |
+|---|---|
+| ExcelJS（原来只有 `cdn.jsdelivr.net`） | 下载到本地 `exceljs.bundle.min.js`（925KB）；`ensureExcelJs()` 按数组顺序试，本地失败才回落 CDN |
+| 汇率 `api.exchangerate-api.com` | 按源币种缓存 `fx_rates_<from> = { at, rates }`；取不到就用缓存，并弹提示说明是旧汇率；连缓存都没有就提示手动输入 |
+| IP 语言探测 `ipapi.co` | `navigator.onLine === false` 时直接不发（它只是猜语言，没必要为它卡 3 秒） |
+| 页面本身 | `sw.js`（Service Worker）预缓存 25 个文件（19 页 + 4 个库 + index），断网刷新照常打开 |
+
+### Service Worker 的两条规矩
+1. **只在真实域名注册**。`localhost` / `127.0.0.1` 一律跳过 —— 那里是开发和 Playwright 跑测试的地方，注册了 SW 之后改文件刷新还是旧缓存，测试也会读到上一次的 HTML。本机想验证离线能力就用 `?sw=1` 强制注册。
+2. **改站点内容必须把 `sw.js` 顶部的 `VERSION` 加一**（`trade_doc_v1` → `v2`）。`activate` 会删掉非当前版本的缓存，不加版本用户会一直看到旧页面。
+
+### 离线回归怎么测（`tests/offline.spec.js`，5 例）
+- 用 `context.route('**/*')` 拦掉所有非 `127.0.0.1:8123` 的请求，再跑一次 Excel 导出 —— 断言文件 >2KB、文件名带单号、`external` 请求列表为空。这条能直接抓出「又把某个库放回 CDN」。
+- 断网状态下打开 CI、切到预览，断言标题/标签/表单都在、无未捕获错误。
+- 汇率：先 mock 一次成功响应（写缓存），再把接口 abort，断言 `data.exchangeRate` 变成缓存值、`rateSource` 含「缓存」、右上角有提示。
+- 断言 localhost 下 `getRegistrations()` 为 0。
+- `?sw=1` 注册后检查预缓存条目 >20、含 `common.js` 与 `exceljs.bundle.min.js`，然后 `context.setOffline(true)` 重新打开页面仍能渲染。
+
+---
+
 ## 导出与周边能力
 
 ### PDF 导出（两条路径，2026-11 起以矢量为主）
@@ -668,7 +694,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 ### Excel 导出
 - `excel-export.js` 导出 `doExportExcel(dt, data)`（第 1417 行），内部 `switch(dt)` 分派到 19 个 `_renderXxx(wb, data)` 渲染器（商业发票、报价单、装箱单、合同、提单、成本估算、SLI 等各一份）
-- 依赖 `exceljs@4.4.0`（`cdn.jsdelivr.net` 动态加载，`ensureExcelJs()` 兜底），离线时降级提示
+- 依赖 `exceljs@4.4.0`：**本地 `exceljs.bundle.min.js` 优先**，本地加载失败才回落 CDN（`ensureExcelJs()`）
 - 每个单证页面有 `#btn-excel` 和 `#btn-excel-preview` 两个按钮，均绑定 `doExportExcel(DT, data)`
 - 新增单证页面时，必须同时补一个 `_renderXxx` 和 `switch` 分支，否则导出落到 `default` 的兜底逻辑
 
@@ -846,7 +872,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（103 例，约 95 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（108 例，约 100 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -854,7 +880,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：103 个 Playwright 用例，跑一遍约 95 秒。**
+**已有自动化回归网：108 个 Playwright 用例，跑一遍约 100 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -871,6 +897,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
 - `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
 - `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
+- `tests/offline.spec.js`（5）：断网导出 Excel（断言无外网请求）+ 断网打开页面 + 汇率回退缓存并提示 + localhost 不注册 SW + `?sw=1` 注册后断网仍能渲染
 - `tests/hygiene.spec.js`（8）：CI 公司字段不串到 shipperName、PI/CQ/成本估算能取到单号、表单与明细表都有 aria-label、图标按钮有 aria-label、首页模板数只算自定义、最近文档转义（`<img onerror>` 不执行）、相对时间中文、汇率提示带取价时间
 
 **写测试时的三个坑**：
@@ -958,5 +985,6 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 | 2026-11-27 | **阶段 B3 移动端适配**：全部媒体查询集中到 common.css 末尾 `@media (max-width:640px)`；顶栏强制单行 + 面包屑省略号（原来「导出PDF」被挤成竖排）、标签栏横向滚动、操作栏两列网格、输入框 16px（iOS 聚焦不放大）、商品表/预览横向滚动、预览字段行改上下排（`.field-label` 的 145px 固定列会把值挤成一列单字）。顺带修掉 **`renderTopBar()` 不幂等**：每调一次 `renderAll()` 就多插一条顶栏（点「加载示例」/切语言/切主题都会触发） |
 | 2026-11-27 | **阶段 B4 i18n 收口**：约定「英文模式界面外壳不许有中文」。修掉面包屑（中英并排）、页面副标题（永远中文）、内置模板名（存档固定中文）、币种下拉（`USD - 美元`）、成本估算分段默认名、首页工具卡片与分组标题；`I18N.en` 里的双语串改成纯英文，中文模式的双语标签保留。测试 75→95 例 |
 | 2026-11-27 | **基础卫生小批**：① 删掉重复的 `getDocRef`（后者覆盖前者，导致 PI/CQ/成本估算导出文件名缺单号）；② 修 CI「公司」字段绑到 `shipperName` 的数据 bug；③ `enhanceA11y()` 一处给 19 页所有表单补 `aria-label`（含明细表用列名、去 `.col-label-cn` 重复）；④ 首页模板数只算自定义模板、最近文档全字段 `esc()`、相对时间中文化；⑤ 汇率 ↻ 补 `aria-label` + 「实时汇率 · 时间 · 来源」提示。测试 95→103 例 |
+| 2026-11-27 | **阶段 B5 离线可用**：ExcelJS 落到本地 `exceljs.bundle.min.js`（925KB，`ensureExcelJs()` 本地优先、CDN 兜底），实测导出的请求列表已无外网请求；汇率按源币种缓存 `fx_rates_<from>`，取不到就用缓存并提示旧汇率；`detectLangByIP()` 在 `navigator.onLine === false` 时不再发请求；新增 `sw.js`（预缓存 25 个文件）—— **只在非 localhost 注册**（否则开发/测试会读到旧缓存），本机验证用 `?sw=1`，改内容记得把 `VERSION` 加一。实测：`?sw=1` 注册后断网刷新仍能打开页面。测试 103→108 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

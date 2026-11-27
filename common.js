@@ -306,9 +306,29 @@ function getLang() {
   return 'zh';
 }
 
+// ===== Service Worker（离线可用，2026-11 B5）=====
+// 只在真实域名下注册：localhost / 127.0.0.1 是开发和 Playwright 跑测试的地方，
+// 一旦注册了 SW，改了文件刷新还是旧缓存，测试也会读到上一次的内容。
+// 想在本机验证离线能力，用 ?sw=1 打开任意页面即可强制注册。
+(function registerServiceWorker() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return;
+  if (location.protocol === 'file:') return;
+  var host = location.hostname;
+  var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '';
+  var force = /[?&]sw=1\b/.test(location.search);
+  if (isLocal && !force) return;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function (e) {
+      console.warn('[TRADE_doc] Service Worker 注册失败:', e && e.message);
+    });
+  });
+})();
+
 // Async IP-based language detection (called once per session)
 function detectLangByIP() {
   if (localStorage.getItem('app_lang') || localStorage.getItem('app_geo_lang')) return;
+  // 离线时不发这个请求：它只是猜语言，没必要为它卡 3 秒
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(3000) })
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -1318,7 +1338,7 @@ function ensureSaveChip() {
   return el;
 }
 
-function showSaveChip(text, tone) {
+function showSaveChip(text, tone, ms) {
   var el = ensureSaveChip();
   if (!el) return;
   el.textContent = text;
@@ -1329,7 +1349,12 @@ function showSaveChip(text, tone) {
   _saveChipTimer = setTimeout(function () {
     el.classList.remove('show');
     _saveChipState = 'idle';
-  }, 1400);
+  }, ms || 1400);
+}
+
+// 通用小提示（不是"已保存"，用于离线回退之类的告知）
+function showToast(text, tone) {
+  showSaveChip(text, tone || 'warn', 3200);
 }
 
 function _hhmm(ts) {
