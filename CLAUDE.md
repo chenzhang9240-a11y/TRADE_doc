@@ -16,7 +16,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 66 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 55 秒
+- **测试：** Playwright 冒烟/回归 75 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 65 秒
 
 ---
 
@@ -380,6 +380,7 @@ function userKey(key) { return getUserId() + '_' + key; }
 
 // localStorage 中的 key
 userKey('doc_data_' + DT)         // 当前表单数据
+userKey('doc_meta_' + DT)         // 保存元数据：{ version, savedAt, bytes, hash }（2026-11 B2 新增）
 userKey('doc_snapshots_' + DT)    // 导出历史快照（最多 50 条，见 saveSnapshots 的 slice(0,50)）
 userKey(DT + '_templates_v1')     // 模板配置数据
 userKey('ai_prefill_' + DT)       // AI 预填数据，页面 init 一次性消费后删除
@@ -535,6 +536,32 @@ function renderPreview() {
 
 ---
 
+## 保存反馈与导出体检（B2 · 2026-11）
+
+### 保存反馈
+
+- 所有保存都走 `saveDocData(dt, data)`：写主数据 → `writeDocMeta()` → `notifySaved()`。
+- **提示只对用户操作弹**：`notifySaved()` 看 `window.__dshLastEditAt`（由 document 捕获阶段的 `change`/`input` 记录），4 秒内没有交互就静默 —— 初始化 / 模板迁移 / 加载示例也会调 `saveDocData`，这些不该弹「已保存」。
+- 提示是右上角绿色胶囊 `#save-chip`（`aria-live="polite"`，1.4s 后淡出），由 common.js 注入，19 页无需改 HTML。
+- **兜底保存**：用户输入后没失焦就关页/切走时 `change` 还没触发，会丢最后一次输入。common.js 监听 `visibilitychange`/`pagehide` 主动 `blur()` 当前焦点元素，让页面自己的 `onchange` 跑起来保存（不碰页面代码）。
+- **`doc_meta_<dt>`**：每次保存写 `{ version, savedAt, bytes, hash }`。历史页顶部由 `injectHistoryMeta()` 显示「最后保存 10:04 · 1 KB · 第 3 次保存」；`switchTab('history')` 里也要调一次，否则进历史页看到的是旧时间。
+
+### 导出前体检
+
+```js
+EXPORT_CHECKS[dt](d, add)          // 通用规则表：按单据类型列问题
+collectExportIssues(dt, data)      // 通用规则 + 页面注册的 validator，合并去重
+confirmExportIssues(dt, data)      // 有问题时 confirm 列清单，返回 false 则中止导出
+registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面用）
+```
+
+- 覆盖：单号为空、明细全空、金额为 0、装运日期早于签约日期、总毛重 < 总净重（两种装箱单）、保单金额为空、SLI 海运空运都为空、委托人为空。
+- **只写「几乎一定是错」的规则**，否则每次都弹确认，用户会习惯性点「继续」，等于没有检查。
+- 新增单据类型时在 `EXPORT_CHECKS` 补一条；PDF 与 Excel 两条导出路径都会过这个检查。
+- 目前用原生 `confirm()`（同步），因为三个调用点（`exportPdfVector` / `doExportPdfRaster` / `doExportExcel`）都是同步判返回值。要换自绘弹窗必须把这三处改成回调式，**别只改 `confirmExportIssues`**。
+
+---
+
 ## 导出与周边能力
 
 ### PDF 导出（两条路径，2026-11 起以矢量为主）
@@ -561,17 +588,11 @@ function renderPreview() {
 
 `html2pdf.bundle.min.js` 是**本地文件**，不是 CDN，页面通过 `<script src="html2pdf.bundle.min.js">` 引入（只有位图路径和降级才用）。
 
-### 导出前自检（2026-11 新增）
+### 导出前自检（钩子本身）
 
-```javascript
-registerExportValidator(dt, fn)   // 页面注册：fn(data) 返回问题描述数组
-collectExportIssues(dt, data)     // 取出未解决问题
-confirmExportIssues(dt, data)     // 有问题时 confirm 让用户确认；返回 false 则应中止导出
-```
-
-- `doExportPdf()` 与 `doExportExcel()` 都会先调用 `confirmExportIssues()`，避免「PDF 被拦、Excel 照样导出错数据」。
-- 目前**没有页面注册校验器**（2026-11 取消手动合计后，原来那条"合计与明细不一致"的校验已无意义被移除）；其他单证如需校验按同样方式注册。
+- 规则内容与调用链见上文「保存反馈与导出体检（B2）」；这里只记两条坑。
 - ⚠ `doExportPdf()` 的顺序是**先 `switchTab('preview')` 重渲染、再取 `#preview-content`**；先取元素会拿到被替换掉的游离节点，导出空白或旧内容。
+- 检查发生在「开打印窗口之前」：取消就完全不会打开新窗口，也不会写快照。
 
 ### Excel 导出
 - `excel-export.js` 导出 `doExportExcel(dt, data)`（第 1417 行），内部 `switch(dt)` 分派到 19 个 `_renderXxx(wb, data)` 渲染器（商业发票、报价单、装箱单、合同、提单、成本估算、SLI 等各一份）
@@ -753,7 +774,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（66 例，约 55 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（75 例，约 65 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -761,7 +782,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：66 个 Playwright 用例，跑一遍约 55 秒。**
+**已有自动化回归网：75 个 Playwright 用例，跑一遍约 65 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -770,10 +791,14 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 
 - `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（**不要用 8000**，手工调试常占着这个端口）、`locale: zh-CN`、失败自动截图
 - `tests/_pages.js`：19 个页面的能力清单（`tmpl` / `totals` / `sample`）+ 合计联动用例表；**加页面或改字段要同步这里**
-- `tests/smoke.spec.js`（40）：首页卡片、19 页加载、三标签切换、预览非空、加载示例不报错、无未捕获 JS 错误（网络噪声已过滤）
+- `tests/smoke.spec.js`（35）：首页卡片、19 页加载、三标签切换、预览非空、加载示例不报错、无未捕获 JS 错误（网络噪声已过滤）
 - `tests/templates.spec.js`（12）：6 个模板页配置弹窗可开（BL 走自定义 `_showTmplConfig`）+ 新建模板刷新后仍在、previewLang 与字段翻转保持
 - `tests/totals.spec.js`（10）：9 个单证改明细后合计必须变化；CI 四格齐全且无占位符
-- `tests/export.spec.js`（8）：CI/PL/TC/BL 的 Excel 有真实文件（>2KB）；PDF 打印文档结构、导出/打印/预览三个按钮都开矢量窗口、图片版 PDF 仍能落地
+- `tests/export.spec.js`（9）：CI/PL/TC/BL 的 Excel 有真实文件（>2KB）；PDF 打印文档结构、导出/打印/预览三个按钮都开矢量窗口、图片版 PDF 仍能落地
+- `tests/save.spec.js`（5）：初始化不弹提示、编辑后弹「已保存」并淡出、版本号递增、历史页显示最后保存、**输入未失焦切走也会补存**
+- `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
+
+**写测试时的两个坑**：`#save-chip` 用 opacity 淡出，`toBeVisible()` 对 `opacity:0` 仍为真 —— 要断言 `getComputedStyle(el).opacity`；用 `el.value = x` 直接赋值**不会**让浏览器认为值变了，blur 不触发 `change`，要测「输入后丢焦」必须用真实键盘 `page.keyboard.type()`。
 
 **改动 `common.js` / `common.css` / `excel-export.js` 后必须跑全量**——这三处被 19 页共用，是"改一处坏一处"的主要来源。
 
@@ -848,8 +873,9 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 | 2026-11-26 | 新增导出前自检钩子 `registerExportValidator(dt, fn)` / `confirmExportIssues(dt, data)`，PDF 与 Excel 共用；备份文件名前缀由 `tradekit_` 改为 `TRADE_doc_` |
 | 2026-11-26 | 实测报告：[docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md)（含 P1/P2 清单与三阶段路线图） |
 | 2026-11-26 | **合计全自动化**：移除所有"手动填写合计"输入（CI 三连、PL/CPL 四连、PI 三项、TC 总金额、SLI 海运/空运合计），统一用 `totalsSummaryHtml()` 渲染只读合计块；CI 合计改为 总件数/总数量/总重量/总货值（模板键 `totals.qty` 取代 `totals.subtotal`，删除 `totals.manualOverride`）；Excel 导出的合计也改为按明细累加 |
-| 2026-11-26 | **阶段 B0 建立回归网**：66 个 Playwright 用例（冒烟 40 / 模板 12 / 合计 10 / 导出 8），`npx playwright test` 55 秒跑完。先有网再动共享层 |
+| 2026-11-26 | **阶段 B0 建立回归网**：63 个 Playwright 用例（冒烟 35 / 模板 12 / 合计 10 / 导出 6），`npx playwright test` 50 秒跑完。先有网再动共享层 |
 | 2026-11-26 | **修复导出 PDF 左右无页边距**：用户用 Microsoft Print to PDF 时 CSS `@page` margin 被驱动忽略（实测内容顶到纸张边缘、左右 0mm，且整页被转成描边路径、文字不可搜索）。改为左右留白由 `.print-doc{padding:0 13mm}` 提供（任何驱动都生效），上下留白交给 `@page`；页脚屏幕上走正常流、打印时 `position:fixed`；提示条明确劝阻系统虚拟打印机 |
 | 2026-11-26 | **阶段 B1 导出管线 v2**：默认改走矢量打印（`buildPrintDocument()` + `exportPdfVector()`），位图 html2pdf 降级为预览页的「图片版 PDF」按钮（由 `injectPdfExtras()` 注入，19 页未改 HTML）。实测：CI/PL/BL 各 1 页且页脚齐全，40 行明细跨 3 页时表头每页重复；同一张发票矢量 166KB vs 位图 392KB |
+| 2026-11-27 | **阶段 B2 保存反馈 + 导出前体检**：`saveDocData` 写入 `doc_meta`（版本/时间/字节/指纹）并在用户编辑后弹「已保存 HH:MM」胶囊；`visibilitychange`/`pagehide` 主动 blur 兜底保存未失焦的最后一次输入；`EXPORT_CHECKS` 按单据类型做通用体检（单号/明细/金额/日期顺序/毛净重），PDF 与 Excel 共用。测试 66→75 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

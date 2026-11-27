@@ -878,25 +878,125 @@ function registerExportValidator(dt, fn) {
   if (typeof fn === 'function') EXPORT_VALIDATORS[dt] = fn;
 }
 
-function collectExportIssues(dt, data) {
-  var fn = EXPORT_VALIDATORS[dt];
-  if (!fn) return [];
-  try {
-    var issues = fn(data) || [];
-    return issues.filter(function(s) { return !!s; });
-  } catch (e) {
-    console.warn('[TRADE_doc] export validator failed for', dt, e && e.message);
-    return [];
+// ---- 通用体检规则（2026-11 B2）：只写"几乎一定是错"的检查，避免假警报 ----
+function _hasVal(v) { return v !== null && v !== undefined && String(v).trim() !== ''; }
+function _numOf(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+function _rowFilled(it) {
+  if (!it) return false;
+  for (var k in it) {
+    if (!Object.prototype.hasOwnProperty.call(it, k)) continue;
+    if (k === 'itemNo' || k === '_auto') continue;
+    if (_hasVal(it[k])) return true;
   }
+  return false;
+}
+function _checkItemsValue(items, field, label, add) {
+  items = items || [];
+  if (!items.some(_rowFilled)) { add('商品明细还是空的'); return; }
+  var total = 0;
+  items.forEach(function (it) { total += _numOf(it[field]); });
+  if (total <= 0) add(label + '为 0，请检查数量与单价');
+}
+function _checkItemsQty(items, msg, add) {
+  if (!(items || []).some(_rowFilled)) add(msg);
+}
+function _checkNetGross(items, netField, grossField, add) {
+  var nw = 0, gw = 0;
+  (items || []).forEach(function (it) {
+    nw += _numOf(it[netField]);
+    gw += _numOf(it[grossField]);
+  });
+  if (nw > 0 && gw > 0 && gw + 0.001 < nw) {
+    add('总毛重（' + gw.toFixed(2) + '）小于总净重（' + nw.toFixed(2) + '）');
+  }
+}
+
+var EXPORT_CHECKS = {
+  commercial_invoice: function (d, add) {
+    if (!_hasVal(d.invoiceNo)) add('发票号码为空');
+    _checkItemsValue(d.items, 'totalValue', '总货值', add);
+  },
+  commercial_quotation: function (d, add) {
+    if (!_hasVal(d.quotationNo)) add('报价单号为空');
+    _checkItemsValue(d.items, 'lineTotal', '小计', add);
+  },
+  packing_list: function (d, add) {
+    if (!_hasVal(d.invoiceNo)) add('发票号为空');
+    _checkItemsQty(d.items, '货品明细还要填（件数/品名等）', add);
+    _checkNetGross(d.items, 'netWeight', 'grossWeight', add);
+  },
+  commercial_packing_list: function (d, add) {
+    if (!_hasVal(d.invoiceNo)) add('发票号为空');
+    _checkItemsQty(d.items, '装箱明细还要填（件数/品名等）', add);
+    _checkNetGross(d.items, 'totalNetWeight', 'totalGrossWeight', add);
+  },
+  proforma_invoice: function (d, add) {
+    if (!_hasVal(d.proformaInvoiceNo)) add('形式发票号码为空');
+    _checkItemsValue(d.items, 'totalAmount', '总金额', add);
+  },
+  trade_contract: function (d, add) {
+    if (!_hasVal(d.contractNo)) add('合同号为空');
+    _checkItemsValue(d.items, 'totalAmount', '总金额', add);
+    if (_hasVal(d.shipmentDate) && _hasVal(d.dateOfSigning) && d.shipmentDate < d.dateOfSigning) {
+      add('装运日期（' + d.shipmentDate + '）早于签约日期（' + d.dateOfSigning + '）');
+    }
+  },
+  bill_of_lading: function (d, add) {
+    if (!_hasVal(d.blNo)) add('提单号为空');
+    _checkItemsQty(d.items, '货品明细还要填（件数/品名等）', add);
+  },
+  customs_declaration: function (d, add) {
+    if (!_hasVal(d.invoiceNo)) add('报关单未填发票号');
+    _checkItemsValue(d.items, 'totalAmount', '总价值', add);
+  },
+  certificate_of_origin: function (d, add) {
+    if (!_hasVal(d.invoiceNo)) add('原产地证未填发票号');
+  },
+  insurance_policy: function (d, add) {
+    if (!_hasVal(d.policyNo)) add('保单号为空');
+    if (!(_numOf(d.totalInsuredAmount) > 0)) add('保险总金额为空');
+  },
+  cost_estimation: function (d, add) {
+    if (!_hasVal(d.projectRef)) add('项目编号为空');
+  },
+  shipper_letter_instruction: function (d, add) {
+    var sea = (d.sea && d.sea.items) || [];
+    var air = (d.air && d.air.items) || [];
+    if (!sea.some(_rowFilled) && !air.some(_rowFilled)) add('海运/空运的货物明细都还是空的');
+    if (!_hasVal(d.clientName)) add('委托人为空');
+  }
+};
+
+function collectExportIssues(dt, data) {
+  var issues = [];
+  var add = function (msg) { if (msg && issues.indexOf(msg) < 0) issues.push(msg); };
+
+  // 1) 通用体检
+  var rule = EXPORT_CHECKS[dt];
+  if (rule) {
+    try { rule(data || {}, add); } catch (e) {
+      console.warn('[TRADE_doc] export check failed for', dt, e && e.message);
+    }
+  }
+  // 2) 页面自己注册的校验器
+  var fn = EXPORT_VALIDATORS[dt];
+  if (fn) {
+    try {
+      (fn(data) || []).forEach(add);
+    } catch (e) {
+      console.warn('[TRADE_doc] export validator failed for', dt, e && e.message);
+    }
+  }
+  return issues;
 }
 
 function confirmExportIssues(dt, data) {
   var issues = collectExportIssues(dt, data);
   if (!issues.length) return true;
   var isZh = typeof getLang === 'function' ? getLang() === 'zh' : true;
-  var head = isZh ? '导出前检查发现以下问题：' : 'Issues found before export:';
+  var head = isZh ? '导出前检查发现 ' + issues.length + ' 个问题：' : 'Issues found before export (' + issues.length + '):';
   var tail = isZh ? '仍要继续导出吗？' : 'Continue anyway?';
-  var msg = head + '\n\n' + issues.map(function(s, i) { return (i + 1) + '. ' + s; }).join('\n') + '\n\n' + tail;
+  var msg = head + '\n\n' + issues.map(function (s, i) { return (i + 1) + '. ' + s; }).join('\n') + '\n\n' + tail;
   return window.confirm(msg);
 }
 
@@ -1164,12 +1264,119 @@ function loadDocData(dt) {
     return raw ? JSON.parse(raw) : null;
   } catch(e) { return null; }
 }
+// ===== 保存反馈 =====
+// 只在"用户刚编辑过"时弹胶囊提示：初始化 / 模板迁移 / 加载示例也会走 saveDocData，
+// 那时候弹「已保存」是噪声。用捕获阶段的 change/input 记录最后一次交互时间。
+(function bindEditTracking() {
+  if (typeof document === 'undefined' || !document.addEventListener) return;
+  var mark = function () { window.__dshLastEditAt = Date.now(); };
+  document.addEventListener('change', mark, true);
+  document.addEventListener('input', mark, true);
+
+  // 页面要关/切走时，如果焦点还停在某个输入框里，它的 change 还没触发 → 最后一次输入会丢。
+  // 这里主动 blur 一下，让页面自己的 onchange 跑起来触发保存（不碰任何页面代码）。
+  var flush = function () {
+    var el = document.activeElement;
+    if (el && el !== document.body && typeof el.blur === 'function') {
+      try { el.blur(); } catch (e) {}
+    }
+  };
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') flush();
+  });
+  window.addEventListener('pagehide', flush);
+})();
+
+var _saveChipTimer = null;
+var _saveChipState = 'idle';
+
+function ensureSaveChip() {
+  var el = document.getElementById('save-chip');
+  if (el) return el;
+  if (!document.body) return null;
+  el = document.createElement('div');
+  el.id = 'save-chip';
+  el.setAttribute('aria-live', 'polite');
+  el.setAttribute('role', 'status');
+  el.style.cssText = 'position:fixed;top:64px;right:16px;z-index:9999;pointer-events:none;'
+    + 'display:flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;'
+    + 'background:rgba(22,163,74,.96);color:#fff;font-size:12.5px;font-weight:600;'
+    + 'box-shadow:0 6px 18px rgba(0,0,0,.18);opacity:0;transform:translateY(-6px);'
+    + 'transition:opacity .16s ease, transform .16s ease;';
+  document.body.appendChild(el);
+  return el;
+}
+
+function showSaveChip(text, tone) {
+  var el = ensureSaveChip();
+  if (!el) return;
+  el.textContent = text;
+  el.style.background = tone === 'warn' ? 'rgba(180,83,9,.96)' : 'rgba(22,163,74,.96)';
+  el.style.opacity = '1';
+  el.style.transform = 'translateY(0)';
+  _saveChipState = 'shown';
+  clearTimeout(_saveChipTimer);
+  _saveChipTimer = setTimeout(function () {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(-6px)';
+    _saveChipState = 'idle';
+  }, 1400);
+}
+
+function _hhmm(ts) {
+  var d = new Date(ts);
+  return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+}
+
+function notifySaved(dt) {
+  // 4 秒内没有用户交互 → 认为不是用户触发的保存，不打扰
+  if (Date.now() - (window.__dshLastEditAt || 0) > 4000) return;
+  var isZh = typeof getLang === 'function' ? getLang() === 'zh' : true;
+  var meta = getDocMeta(dt);
+  showSaveChip((isZh ? '已保存 ' : 'Saved ') + _hhmm(meta && meta.savedAt ? meta.savedAt : Date.now()));
+}
+
+// ===== 保存元数据（dataVersion 指纹） ====
+// 每次保存记一条：版本号 / 时间 / 字节数 / 内容指纹，历史页顶部展示，也方便排查"数据是不是存进去了"
+function docMetaKey(dt) { return userKey('doc_meta_' + dt); }
+
+function getDocMeta(dt) {
+  try {
+    var raw = localStorage.getItem(docMetaKey(dt));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function _hashStr(str) {
+  var h = 5381, i = str.length;
+  while (i) h = (h * 33) ^ str.charCodeAt(--i);
+  return (h >>> 0).toString(36);
+}
+
+function writeDocMeta(dt, json) {
+  try {
+    var prev = getDocMeta(dt) || {};
+    localStorage.setItem(docMetaKey(dt), JSON.stringify({
+      version: (prev.version || 0) + 1,
+      savedAt: Date.now(),
+      bytes: json ? json.length : 0,
+      hash: _hashStr(json || '')
+    }));
+  } catch (e) { /* 配额满时忽略：主数据已经存进去了 */ }
+}
+
 function saveDocData(dt, data) {
   data._updatedAt = Date.now();
-  data._updatedAt = Date.now();
-  try { localStorage.setItem(userKey('doc_data_' + dt), JSON.stringify(data)); } catch(e) {
+  var json = '';
+  try {
+    json = JSON.stringify(data);
+    localStorage.setItem(userKey('doc_data_' + dt), json);
+  } catch (e) {
     console.warn('[TRADE_doc] Failed to save data for', dt, e.message);
+    return;
   }
+  writeDocMeta(dt, json);
+  notifySaved(dt);
 }
 function clearDocData(dt) {
   try { localStorage.removeItem(userKey('doc_data_' + dt)); } catch(e) {
@@ -1288,6 +1495,8 @@ function switchTab(tab) {
   }
   if (tab === 'history' && typeof renderHistory === 'function') {
     try { renderHistory(); } catch (e) { console.warn('[TRADE_doc] renderHistory on tab switch failed:', e && e.message); }
+    // 历史页顶部的「最后保存」要跟着最新一次保存走
+    if (typeof injectHistoryMeta === 'function') injectHistoryMeta();
   }
 }
 
@@ -1314,6 +1523,25 @@ function renderClearModal() {
   }
 }
 
+// 历史页顶部显示「最后保存」：让用户对"数据到底存没存"有确定感
+function injectHistoryMeta() {
+  var panel = document.getElementById('panel-history');
+  if (!panel) return;
+  var old = document.getElementById('history-meta');
+  if (old && old.parentNode) old.parentNode.removeChild(old);
+  if (typeof DT === 'undefined') return;
+  var meta = getDocMeta(DT);
+  if (!meta || !meta.savedAt) return;
+  var isZh = getLang() === 'zh';
+  var el = document.createElement('div');
+  el.id = 'history-meta';
+  el.style.cssText = 'font-size:12.5px;color:var(--text-muted);margin-bottom:10px;';
+  el.textContent = (isZh ? '最后保存 ' : 'Last saved ') + _hhmm(meta.savedAt)
+    + ' · ' + Math.max(1, Math.round(meta.bytes / 1024)) + ' KB'
+    + (isZh ? ' · 第 ' + meta.version + ' 次保存' : ' · v' + meta.version);
+  panel.insertBefore(el, panel.firstChild);
+}
+
 function renderAll() {
   renderTopBar();
   renderHeader();
@@ -1326,6 +1554,7 @@ function renderAll() {
   renderClearModal();
   // 预览页操作栏补「图片版 PDF」入口（幂等，重复调用不会叠按钮）
   injectPdfExtras();
+  injectHistoryMeta();
 }
 
 // ===== Template Management =====
