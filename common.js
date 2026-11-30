@@ -2640,12 +2640,185 @@ function matchKeywordRoute(input) {
   return null;
 }
 
+// ===== AI 指令生成（本地规则版 · 2026-11 修雷）=====
+// 背景：handleAiCommand() 在配置了 ai_config.apiKey 时会调 handleAiGenerate()，
+// 但这个函数在 main 分支从来没有被定义过 —— 用户只要配了 key 再按回车就抛
+// TypeError，首页直接崩。
+//
+// 真正的模型调用需要后端代管 key：纯静态站把 key 放进 localStorage 等于明文，
+// 所以这里**不发任何网络请求**，用本地规则把中英文指令解析成字段，写进各页
+// 已有的 ai_prefill_<dt> 机制。断网可用，也不违反「纯本地、不上传」的承诺；
+// 代价是只认结构化的描述，认不出的部分会明说没认出来，绝不编造。
+function aiRouteToDt(route) {
+  for (var dt in DOC_META) {
+    if (DOC_META[dt] && DOC_META[dt].page === route) return dt;
+  }
+  return null;
+}
+
+var AI_CURRENCY_ALIAS = {
+  '美元': 'USD', 'usd': 'USD', '$': 'USD',
+  '人民币': 'CNY', 'rmb': 'CNY', 'cny': 'CNY', '元': 'CNY', '¥': 'CNY',
+  '欧元': 'EUR', 'eur': 'EUR', '英镑': 'GBP', 'gbp': 'GBP',
+  '日元': 'JPY', 'jpy': 'JPY', '港币': 'HKD', 'hkd': 'HKD'
+};
+
+// 从一句自然语言里抠出订单字段。返回 { draft, picked }，picked 用来告诉用户"我认出了什么"。
+function aiParseOrderDraft(text) {
+  var t = String(text || '');
+  var draft = { no: '', buyerCompany: '', currency: '', portOfLoading: '', portOfDischarge: '', date: '', items: [] };
+  var picked = [];
+  function grab(re) { var m = t.match(re); return m && m[1] ? String(m[1]).trim() : ''; }
+  function num(s) { return s ? s.replace(/,/g, '') : ''; }
+
+  // 单号：PO-2026-001 / P.O. No. 8899 / 订单号: ABC123
+  // 注意 PO-2026-001 的 "-" 紧跟在 PO 后面，不能当作分隔符吃掉，否则单号会丢前缀
+  var noM = t.match(/(?:订单号|单号)\s*[:：#]?\s*([A-Za-z0-9\-_\/]{1,24})|(P\.?\s?O\.?\s*(?:No\.?)?\s*[:：#]?\s*[-–—]?\s*[A-Za-z0-9][A-Za-z0-9\-_\/]{0,20})/i);
+  var no = noM ? String(noM[1] || noM[2] || '').replace(/\s+/g, '').replace(/[:：#]/g, '') : '';
+  if (no) { draft.no = no; picked.push({ zh: '单号', en: 'No.', v: no }); }
+
+  // 买方：买方/客户/买家/收货人/buyer/consignee 后面的那一段。
+  // 难点是自然语言里后面常常还跟着“1000件 单价3.5”，所以先按关键词截断、再按数字截断。
+  var buyer = grab(/(?:买方|客户|买家|收货人|buyer|consignee)\s*[:：]?\s*([^,，。;；\n]{2,40})/i);
+  if (buyer) {
+    buyer = buyer
+      .replace(/\s*(?:单价|数量|金额|币种|合同号|开|做|生成|一份|一张|商业发票|形式发票|装箱单|提单|合同|报价单).*$/, '')
+      .replace(/\s+\d[\d,.]*.*$/, '')
+      .replace(/\d+\s*(?:件|个|套|箱|台|pcs|units?|cartons?).*$/i, '')
+      .trim();
+    if (buyer) { draft.buyerCompany = buyer; picked.push({ zh: '买方', en: 'Buyer', v: buyer }); }
+  }
+
+  // 品名：品名/商品/货物/product/goods/item 后面一段
+  var desc = grab(/(?:品名|商品|货物|product|goods|item)\s*[:：]?\s*([^,，。;；\n]{2,40})/i);
+  if (desc) desc = desc.replace(/\s*(?:开|做|生成|一份|一张).*$/, '').trim();
+
+  // 数量：1000件 / 200 箱 / 500 pcs / 数量: 1200
+  var qty = num(grab(/(?:数量\s*[:：]?\s*)?(\d[\d,]*(?:\.\d+)?)\s*(?:件|个|套|箱|台|pcs|units?|cartons?)/i));
+  if (!qty) qty = num(grab(/数量\s*[:：]\s*(\d[\d,]*(?:\.\d+)?)/));
+
+  // 单价：单价 3.5 / @3.5 / price: 3.5 / 3.5 美元每件
+  var price = num(grab(/(?:单价|unit\s*price|price|@)\s*[:：]?\s*(?:USD|CNY|RMB|EUR|\$|¥|￥)?\s*(\d[\d,]*(?:\.\d+)?)/i));
+  if (!price) price = num(grab(/(\d[\d,]*(?:\.\d+)?)\s*(?:美元|元|USD|CNY|EUR)\s*(?:\/|每)?\s*(?:件|个|pcs|pc)/i));
+
+  // 币种
+  var curRaw = grab(/(USD|CNY|RMB|EUR|GBP|JPY|HKD|美元|人民币|欧元|英镑|日元|港币)/i);
+  if (curRaw) {
+    var cur = AI_CURRENCY_ALIAS[curRaw.toLowerCase()] || AI_CURRENCY_ALIAS[curRaw] || '';
+    if (cur) { draft.currency = cur; picked.push({ zh: '币种', en: 'Currency', v: cur }); }
+  }
+
+  // 日期：2026-11-30 / 2026/11/30
+  var date = grab(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  var dm = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  if (dm) {
+    var pad = function (x) { return String(x).length < 2 ? '0' + x : String(x); };
+    draft.date = dm[1] + '-' + pad(dm[2]) + '-' + pad(dm[3]);
+    picked.push({ zh: '日期', en: 'Date', v: draft.date });
+  }
+
+  // 港口（只认中文关键词，英文 from/to 太容易误伤）
+  var pol = grab(/(?:起运港|装运港)\s*[:：]?\s*([A-Za-z\u4e00-\u9fa5]{2,15})/);
+  if (pol) { draft.portOfLoading = pol; picked.push({ zh: '装运港', en: 'POL', v: pol }); }
+  var pod = grab(/(?:目的港|卸货港)\s*[:：]?\s*([A-Za-z\u4e00-\u9fa5]{2,15})/);
+  if (pod) { draft.portOfDischarge = pod; picked.push({ zh: '目的港', en: 'POD', v: pod }); }
+
+  // 明细：任意一项有值就建一行
+  if (desc || qty || price) {
+    var item = { description: desc || '', qty: qty || '', unitPrice: price || '' };
+    draft.items.push(item);
+    if (desc) picked.push({ zh: '品名', en: 'Item', v: desc });
+    if (qty) picked.push({ zh: '数量', en: 'Qty', v: qty });
+    if (price) picked.push({ zh: '单价', en: 'Unit price', v: price });
+  }
+  // hasCore：除币种外有没有实质内容。只写了“商业发票 美元”不该触发生成流程。
+  var hasCore = !!(draft.no || draft.buyerCompany || draft.date ||
+    draft.portOfLoading || draft.portOfDischarge || draft.items.length);
+  return { draft: draft, picked: picked, hasCore: hasCore };
+}
+
+function handleAiGenerate(input) {
+  try {
+    var text = String(input || '').trim();
+    var isZh = getLang() === 'zh';
+    if (!text) { showAiHint(isZh ? '说说要开什么单据' : 'Tell me which document to create'); return; }
+
+    var route = matchKeywordRoute(text);
+    var parsed = aiParseOrderDraft(text);
+
+    if (!route) {
+      showAiHint(isZh
+        ? '没看出要开哪种单据，试试「商业发票 PO-1 1000件 3.5美元」'
+        : 'Could not tell which document — try "invoice PO-1 1000 pcs 3.5 USD"');
+      return;
+    }
+    var dt = aiRouteToDt(route);
+    if (!dt) { window.location.href = route; return; }
+
+    // 复用订单那套字段映射，避免在这里再维护一份"各单据字段叫什么"
+    var fields = {};
+    if (typeof buildOrderPrefill === 'function' && typeof ORDER_FIELD_MAP !== 'undefined' && ORDER_FIELD_MAP[dt]) {
+      var p = buildOrderPrefill(parsed.draft, dt);
+      if (p) {
+        fields = p.fields || {};
+        if (p.items && p.items.length) {
+          // 预填的明细行没经过页面的 _xxItem()，合计得在这里算一次，
+          // 否则 CI 的 totalValue 是空的，预览和导出的合计会是 0
+          p.items.forEach(function (it) {
+            if (typeof autoCalcItem === 'function') autoCalcItem(dt, it);
+          });
+          fields.items = p.items;
+        }
+      }
+    } else {
+      if (parsed.draft.no) fields.poNo = parsed.draft.no;
+      if (parsed.draft.currency) fields.currency = parsed.draft.currency;
+    }
+
+    if (!parsed.picked.length) {
+      // 什么都没认出来：照样把人送到页面，但明确说不联网、没生成字段
+      showAiHint(isZh ? '已打开页面；这一版不联网，没从指令里解析出字段' : 'Opened the page — no fields parsed (offline parser)');
+      window.location.href = route;
+      return;
+    }
+
+    var list = parsed.picked.map(function (x) {
+      return '<b>' + esc(isZh ? x.zh : x.en) + '</b> ' + esc(x.v);
+    }).join(' · ');
+    var suggestion = (isZh ? '本地解析结果（未联网）：' : 'Parsed locally (no network): ') + list
+      + '<br>' + (isZh ? '请核对后保存；认错的地方直接改，改完以表单为准。' : 'Please review before saving.');
+
+    try {
+      localStorage.setItem(userKey('ai_prefill_' + dt), JSON.stringify({
+        fields: fields,
+        suggestion: suggestion,
+        orderId: '',
+        createdAt: Date.now()
+      }));
+    } catch (e) {
+      console.warn('[TRADE_doc] AI 预填写入失败:', e && e.message);
+    }
+    window.location.href = route;
+  } catch (e) {
+    // 任何意外都不该让首页崩：退回到"只导航"，并说明原因
+    console.warn('[TRADE_doc] handleAiGenerate 失败:', e && e.message);
+    var r = matchKeywordRoute(input);
+    if (r) window.location.href = r;
+    else showAiHint(getLang() === 'zh' ? '解析失败，请手动选择单据' : 'Parse failed — pick a document manually');
+  }
+}
+
 function handleAiCommand(input) {
-  if (!input) return;
-  var route = matchKeywordRoute(input);
+  if (!input || !String(input).trim()) return;
+  var text = String(input).trim();
+  var route = matchKeywordRoute(text);
+  var parsed = aiParseOrderDraft(text);
+
+  // 先看是不是"带数据的描述"：是就一律走本地解析（配了 key 也不联网）。
+  // 只命中单据名（单独一个 invoice）就只导航，不白跑一次解析。
+  if (route && parsed.hasCore) { handleAiGenerate(text); return; }
+  if (getAiConfig().apiKey) { handleAiGenerate(text); return; }
   if (route) { window.location.href = route; return; }
-  var config = getAiConfig();
-  if (config.apiKey) { handleAiGenerate(input); return; }
   showAiHint('Try: invoice / packing list / bill of lading / contract');
 }
 
@@ -2677,12 +2850,23 @@ function mergeAiFields(defaults, fields) {
 
 function showAiSuggestion(msg) {
   if (!msg) return;
-  var container = document.getElementById('form-container') || document.body;
-  var div = document.createElement('div');
-  div.style.cssText = 'background:#fffbeb;border:1px solid #fef3c7;border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:0.82rem;color:#92400e;display:flex;align-items:center;gap:8px';
-  div.innerHTML = msg;
-  container.insertBefore(div, container.firstChild);
-  setTimeout(function() { div.style.opacity = '0'; div.style.transition = 'opacity 0.5s'; setTimeout(function() { if (div.parentNode) div.parentNode.removeChild(div); }, 500); }, 8000);
+  // 页面 init() 里调这个函数时 renderAll() 还没跑，立刻插入会被 renderForm()
+  // 的 innerHTML 直接冲掉（19 页都是这个顺序，所以以前这条提示从来没显示过）。
+  // 推迟到下一轮事件循环，插在渲染之后，19 个页面一行都不用改。
+  setTimeout(function () {
+    var container = document.getElementById('form-container') || document.body;
+    var div = document.createElement('div');
+    div.className = 'ai-suggestion';
+    div.setAttribute('role', 'status');
+    div.style.cssText = 'background:#fffbeb;border:1px solid #fef3c7;border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:0.82rem;color:#92400e;display:flex;align-items:center;gap:8px';
+    div.innerHTML = msg;
+    container.insertBefore(div, container.firstChild);
+    setTimeout(function() {
+      div.style.opacity = '0';
+      div.style.transition = 'opacity 0.5s';
+      setTimeout(function() { if (div.parentNode) div.parentNode.removeChild(div); }, 500);
+    }, 8000);
+  }, 0);
 }
 
 function toggleTheme() {

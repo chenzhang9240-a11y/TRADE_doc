@@ -57,7 +57,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（129 例，约 155 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（134 例，约 160 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
@@ -97,9 +97,9 @@ node tests/_update-schema-baseline.js && git diff tests/_schema-baseline.json
 
 | 日期 | 决策 |
 |---|---|
+| 2026-11-30 | **修掉 AI 指令栏那颗雷**：`handleAiGenerate()` 在 main 分支从未定义，配了 `apiKey` 按回车必抛 `TypeError`。补本地规则版（**不联网**）：解析单号/买方/数量/单价/币种/日期/港口 → 复用 `ORDER_FIELD_MAP` 写 `ai_prefill_<dt>`；明细先跑 `autoCalcItem()` 否则合计是 0。顺带修 `showAiSuggestion()` 被 `renderForm()` 冲掉（提示条从来没显示过） |
 | 2026-11-30 | **阶段 0 字段契约基线**：把 19 页的字段/明细列/下拉数量冻结成 `tests/_schema-baseline.json`，任何重构把字段弄丢立刻红。先建网再动刀 |
 | 2026-11-30 | **阶段 C1 订单主数据**：独立 `orders_v1` key + `orders.html`；预填走一次性 key + `?order=<id>`，由 `common.js` 统一消费，**19 个页面一行没改**。已覆盖 5 种单据，提单/保险单标「待补」不瞎填 |
-| 2026-11-30 | **`CLAUDE.md` 拆分为 `docs/guide/` 5 章**：原文 69KB 超过工作区指令预算 65536 字节会被截断，现在入口只留硬约束+导航，`AGENTS.md` 同步收敛为指针，旧版归档到 `docs/archive/` |
 
 更早的决策（B0–B6、P0 止血、合计自动化、PDF 页边距等）全部在 [05-decisions.md](docs/guide/05-decisions.md)。
 

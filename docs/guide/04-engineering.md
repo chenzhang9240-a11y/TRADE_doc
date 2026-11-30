@@ -84,7 +84,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（129 例，约 155 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（134 例，约 160 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -92,7 +92,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：129 个 Playwright 用例，跑一遍约 155 秒。**
+**已有自动化回归网：134 个 Playwright 用例，跑一遍约 160 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -109,6 +109,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
 - `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
 - `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
+- `tests/ai.spec.js`（5）：配了 apiKey 按回车不抛错并解析出单号/买方/明细（含合计 3500）、无 key 也能解析、只写单据名只导航不预填、认不出时停在首页给提示、提示条真的显示在表单里
 - `tests/orders.spec.js`（10）：订单页空态/新建含明细（断言金额 3740）/刷新持久与编辑/删除要确认/空订单被拒/不动 doc_data/首页两个入口
 - `tests/schema-snapshot.spec.js`（2）：19 页的字段 key / 明细列 key / 下拉数量跟 `tests/_schema-baseline.json` 一一比对；另一条校验「基线覆盖全部页面，且每页都真抽到字段」（防止提取器的正则静默失效，把「抽不到」当成「没字段」）
 - `tests/templates-v2.spec.js`（9）：配置弹窗搜索过滤、分组折叠、必填锁图标、已选计数；复制模板继承字段、重命名（内置模板不给改）、导出只含自定义模板、导入还原、坏文件被拒、工具只在 4 个标准页注入

@@ -52,12 +52,31 @@
 ### 首页工作台（index.html）
 - `getDashboardStats()`（common.js:1504）：统计文档数、本月生成数、模板数、本月导出数
 - `DOC_CARDS`（common.js:148）：19 张工具卡片数据，分三组渲染（单证生成 / 实用工具 / 物流与认证）
-- AI 指令栏：`handleAiCommand(input)` → `matchKeywordRoute()` 按关键词（中英文）跳转到对应单证页面
-- ⚠ 未完成功能：`handleAiCommand()` 在配置了 `ai_config.apiKey` 时会调用 `handleAiGenerate()`，**该函数在 main 分支尚未定义**，触发会抛错
+- AI 指令栏：`handleAiCommand(input)` → 命中关键词就跳转；描述里带数据（单号/买方/数量/单价/币种/日期/港口）时走 `handleAiGenerate()` 本地解析，见下节
+- `handleAiGenerate()` 曾经在 main 分支**没有被定义**，配了 `ai_config.apiKey` 按回车必抛 `TypeError`。2026-11-30 已补上（本地规则版，不联网）
 
 ### AI 预填
-- 写入方：向 `localStorage` 写 `userKey('ai_prefill_' + dt)`，格式 `{ fields: {...}, suggestion: '...' }`
-- 消费方：页面 `init()` 中的 `loadAiPrefill(DT)` + `mergeAiFields(defaults, fields)` + `showAiSuggestion(msg)`，**仅在没有已存表单数据时生效，且消费后立即删除**
+
+**两个写入方，一个消费方：**
+
+| 写入方 | 触发 | 数据来源 |
+|---|---|---|
+| 订单页「用订单填这张」 | `startOrderDoc()`（`orders.js`） | 订单主数据 + `ORDER_FIELD_MAP` |
+| 首页 AI 指令栏 | `handleAiGenerate()`（`common.js`） | 本地正则解析用户这句话 |
+
+- 订单走 `userKey('order_prefill_' + dt)` + `?order=<id>`，由 `applyOrderPrefill()` 在 `window.load` 消费；
+- AI 走 `userKey('ai_prefill_' + dt)`，由页面 `init()` 里的 `loadAiPrefill()` 消费。
+- 两者都**只在页面还没有存档数据时生效**，消费后删除（一次性）。
+- ⚠ **`showAiSuggestion()` 必须延后插入**：`init()` 里调用它时 `renderAll()` 还没跑，同步插入会被 `renderForm()` 的 `innerHTML` 冲掉。2026-11-30 之前就是这样，那条「AI 已填入」提示从来没显示过；现在用 `setTimeout(0)` 推到渲染之后。
+
+#### 本地解析版 `handleAiGenerate()`
+
+**不联网**，纯前端正则：`aiParseOrderDraft(text)` 抠出单号、买方、品名、数量、单价、币种、日期、港口 → `buildOrderPrefill()` 复用订单那张字段映射表 → 写 `ai_prefill_<dt>` → 跳转。
+
+- 为什么不做真模型调用：纯静态站把 API key 放 `localStorage` 等于明文；要做就得后端代管 key。
+- 认不出的部分**明说没认出来**，不编造；一个字段都没认出时只导航 + 提示。
+- 明细行要在这里先跑一次 `autoCalcItem()`，否则 CI 的 `totalValue` 是空、合计显示 0。
+- 已知边界：买方名里带数字会被截断（`买方 3M公司` → `3M公司` 可能被切），公司名很少这样写，暂不处理。
 
 ---
 
