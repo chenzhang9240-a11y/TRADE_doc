@@ -16,7 +16,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 119 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 130 秒
+- **测试：** Playwright 冒烟/回归 125 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 140 秒
 
 ---
 
@@ -25,6 +25,8 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 ```
 TRADE_doc/
 ├── index.html                   10KB  # 首页工作台（统计 + AI 指令栏 + 工具网格 + 最近文档）
+├── orders.html                  14KB  # 订单管理（阶段 C：订单主数据 + 单据包）
+├── orders.js                    6KB   # 订单数据层（orders_v1，独立 key）
 │
 ├── commercial-invoice.html      55KB  # ★ 商业发票 — 模板系统参考实现（最完整）
 ├── trade-contract.html          50KB  # ★ 外贸合同 — 模板系统（自定义实现）
@@ -385,6 +387,7 @@ userKey('doc_data_' + DT)         // 当前表单数据
 userKey('doc_meta_' + DT)         // 保存元数据：{ version, savedAt, bytes, hash }（2026-11 B2 新增）
 userKey('doc_snapshots_' + DT)    // 导出历史快照（最多 50 条，见 saveSnapshots 的 slice(0,50)）
 userKey(DT + '_templates_v1')     // 模板配置数据
+userKey('orders_v1')              // 订单主数据（阶段 C，独立 key，不碰 doc_data）
 userKey('ai_prefill_' + DT)       // AI 预填数据，页面 init 一次性消费后删除
 'app_lang'                        // 语言设置（不带前缀）
 'app_geo_lang'                    // IP 地理探测语言（不带前缀）
@@ -690,6 +693,28 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 ---
 
+## 订单主数据（阶段 C · 1a · 2026-11）
+
+**要解决的问题**：一笔生意要开形式发票、商业发票、装箱单、提单、原产地证，买方信息、品名、数量、唛头、金额要在 6 个页面里重复填 6 遍，改一个数字要回去改 6 次。
+
+### 数据层 `orders.js`
+- 独立 key `userKey('orders_v1')`，**绝不碰** `doc_data_<dt>`。回退方式：删掉这个 key 就回到没有订单的状态。
+- 订单对象字段是**扁平 camelCase**（`buyerCompany`、`portOfLoading`…），为的是 1b 做预填时直接按键名映射，不用再写一层转换。
+- `orderTotals()` 永远按 `qty × unitPrice` 现算，不读任何手存金额（和「合计全自动」同一条原则）。
+- `ORDER_DOC_TYPES`：一份订单通常要开的 8 种单据，1b 用它在订单详情里显示「已生成/未生成」。
+- 订单数据损坏时按空处理并 `console.warn`，不让整页崩。
+
+### 页面 `orders.html`
+- 列表视图（单号 / 买方 / 金额 / 编辑删除）+ 编辑视图（基本信息、买方、卖方、贸易装运、明细表格、备注）。
+- 明细行改动只刷当前行小计与总计，**不重绘整表**（重绘会抢焦点，这个坑 B6 已经踩过一次）。
+- 空订单（既没有单号也没有买方公司）不允许保存。
+- 入口两处：首页导航栏「订单」+ 快速操作「订单管理」。
+
+### 回归网 `tests/orders.spec.js`（6 例）
+空态引导 + 新建保存明细（断言金额 3740 = 1000×3.5 + 200×1.2）、刷新持久与编辑、删除要确认（先取消再确认）、空订单被拒、**保存订单不影响任何 `doc_data_*`**、首页两个入口都在。
+
+---
+
 ## 导出与周边能力
 
 ### PDF 导出（两条路径，2026-11 起以矢量为主）
@@ -902,7 +927,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（119 例，约 130 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（125 例，约 140 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -910,7 +935,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：119 个 Playwright 用例，跑一遍约 130 秒。**
+**已有自动化回归网：125 个 Playwright 用例，跑一遍约 140 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -927,6 +952,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
 - `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
 - `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
+- `tests/orders.spec.js`（6）：订单页空态/新建含明细（断言金额 3740）/刷新持久与编辑/删除要确认/空订单被拒/不动 doc_data/首页两个入口
 - `tests/schema-snapshot.spec.js`（2）：19 页的字段 key / 明细列 key / 下拉数量跟 `tests/_schema-baseline.json` 一一比对；另一条校验「基线覆盖全部页面，且每页都真抽到字段」（防止提取器的正则静默失效，把「抽不到」当成「没字段」）
 - `tests/templates-v2.spec.js`（9）：配置弹窗搜索过滤、分组折叠、必填锁图标、已选计数；复制模板继承字段、重命名（内置模板不给改）、导出只含自定义模板、导入还原、坏文件被拒、工具只在 4 个标准页注入
 - `tests/offline.spec.js`（5）：断网导出 Excel（断言无外网请求）+ 断网打开页面 + 汇率回退缓存并提示 + localhost 不注册 SW + `?sw=1` 注册后断网仍能渲染

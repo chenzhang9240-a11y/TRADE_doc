@@ -24,6 +24,8 @@ var ASSETS = [
   './shipper-letter-instruction.html',
   './shipping-mark.html',
   './trade-contract.html',
+  './orders.html',
+  './orders.js',
   './common.css',
   './common.js',
   './excel-export.js',

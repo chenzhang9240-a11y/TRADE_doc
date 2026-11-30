@@ -79,7 +79,8 @@ function render() {
   h += '<nav class="global-nav">';
   h += '<div class="nav-left"><a href="index.html" class="logo">TRADE_OS v1.0</a></div>';
   h += '<div class="nav-right">';
-  h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
+  h += '<a href="orders.html" class="nav-item">' + (isZh ? '\u8ba2\u5355' : 'Orders') + '</a>';
+h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
   h += '<a href="#" class="nav-item">' + t('sectionUtil') + '</a>';
   h += '<span class="nav-status">SYS OK</span></div></nav>';
 
@@ -115,6 +116,7 @@ function render() {
     + renderRecentDocs() + '</div>';
   h += '<div class="panel"><div class="panel-title">' + (isZh ? '\u5feb\u901f\u64cd\u4f5c' : 'QUICK ACTIONS') + '</div>'
     + '<div class="quick-actions">'
+    + '<a class="quick-btn" href="orders.html"><span class="qb-icon">\ud83d\udcd1</span>' + (isZh ? '\u8ba2\u5355\u7ba1\u7406' : 'Orders') + '</a>'
     + '<a class="quick-btn" href="commercial-invoice.html"><span class="qb-icon">\ud83d\udcc4</span>' + (isZh ? '\u65b0\u5efa\u5546\u4e1a\u53d1\u7968' : 'New Invoice') + '</a>'
     + '<a class="quick-btn" href="packing-list.html"><span class="qb-icon">\ud83d\udce6</span>' + (isZh ? '\u65b0\u5efa\u88c5\u7bb1\u5355' : 'New Packing List') + '</a>'
     + '<a class="quick-btn" href="bill-of-lading.html"><span class="qb-icon">\ud83d\udea2</span>' + (isZh ? '\u65b0\u5efa\u63d0\u5355' : 'New Bill of Lading') + '</a>'

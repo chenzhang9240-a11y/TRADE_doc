@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>订单管理 - TRADE_doc Orders</title>
+<meta name="description" content="外贸订单主数据：一处录入买方、品名、贸易条款与装运信息，供形式发票、商业发票、装箱单、提单等单证复用。">
+<meta name="robots" content="noindex, follow">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📑</text></svg>">
+<link rel="stylesheet" href="common.css">
+<script src="common.js"></script>
+<script src="orders.js"></script>
+</head>
+<body>
+<main class="container" id="orders-app"></main>
+
+<style>
+/* 订单页专用的一点点样式：复用 common.css 的变量与按钮，不新造设计语言 */
+.ord-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 12px; }
+.ord-head h1 { font-size: 20px; margin: 0; }
+.ord-head .ord-sub { font-size: 12px; color: var(--text-muted); }
+.ord-list { display: flex; flex-direction: column; gap: 8px; }
+.ord-row { display: grid; grid-template-columns: 1.2fr 1.6fr 1fr auto; gap: 10px; align-items: center;
+  padding: 10px 12px; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; }
+.ord-row .ord-no { font-weight: 600; }
+.ord-row .ord-meta { font-size: 12px; color: var(--text-muted); }
+.ord-amount { font-variant-numeric: tabular-nums; text-align: right; }
+.ord-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.ord-empty { padding: 28px; text-align: center; color: var(--text-muted); border: 1px dashed var(--card-border); border-radius: 8px; }
+.ord-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.ord-card h2 { font-size: 14px; margin: 0 0 10px; color: var(--text-secondary); }
+.ord-items { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ord-items th { text-align: left; font-weight: 600; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--card-border); }
+.ord-items td { padding: 3px 4px; }
+.ord-items input { width: 100%; }
+.ord-total { text-align: right; font-size: 13px; margin-top: 8px; }
+@media (max-width: 640px) {
+  .ord-row { grid-template-columns: 1fr; }
+  .ord-actions { justify-content: flex-start; }
+}
+</style>
+
+<script>
+var appLang = getLang();
+var editing = null;   // 正在编辑的订单对象（null = 列表视图）
+
+function t(zh, en) { return appLang === 'zh' ? zh : en; }
+function money(n, cur) { return (cur || 'USD') + ' ' + (n || 0).toFixed(2); }
+function esc2(v) { return esc(v === null || v === undefined ? '' : v); }
+
+function render() {
+  if (getLang() !== appLang) appLang = getLang();
+  var root = document.getElementById('orders-app');
+  root.innerHTML = (editing ? renderEditor() : renderList());
+  bind();
+}
+
+function renderNav() {
+  return '<nav class="global-nav">'
+    + '<div class="nav-left"><a href="index.html" class="logo">TRADE_OS v1.0</a></div>'
+    + '<div class="nav-right">'
+    + '<a href="index.html" class="nav-item">' + t('返回工作台', 'Back to Workspace') + '</a>'
+    + '<span class="nav-status">' + t('订单主数据', 'ORDER MASTER') + '</span></div></nav>';
+}
+
+function renderList() {
+  var store = loadOrders();
+  var h = renderNav();
+  h += '<div class="ord-head"><h1>' + t('订单管理', 'Orders') + '</h1>'
+    + '<span class="ord-sub">' + t('一笔生意录一次，单据从这里取数', 'Enter once, reuse across documents') + '</span>'
+    + '<span style="flex:1"></span>'
+    + '<button class="btn btn-primary btn-sm" id="ord-new">+ ' + t('新建订单', 'New Order') + '</button></div>';
+
+  if (!store.orders.length) {
+    h += '<div class="ord-empty">' + t('还没有订单。新建一个订单，之后开形式发票/发票/装箱单/提单时就不用重复填买方和品名了。',
+      'No orders yet. Create one, then invoices / packing lists / bills of lading can reuse it.') + '</div>';
+    return h;
+  }
+
+  h += '<div class="ord-list">';
+  store.orders.forEach(function (o) {
+    var s = orderSummary(o);
+    h += '<div class="ord-row" data-id="' + esc2(o.id) + '">'
+      + '<div><div class="ord-no">' + esc2(o.no || t('（未命名）', '(untitled)')) + '</div>'
+      + '<div class="ord-meta">' + esc2(o.date || '') + '</div></div>'
+      + '<div><div>' + esc2(o.buyerCompany || '—') + '</div>'
+      + '<div class="ord-meta">' + esc2(s.qty) + ' ' + t('件', 'pcs') + ' · ' + esc2(o.incoterm || '') + '</div></div>'
+      + '<div class="ord-amount">' + esc2(money(s.amount, o.currency)) + '</div>'
+      + '<div class="ord-actions">'
+      + '<button class="btn btn-secondary btn-sm" data-act="edit">' + t('编辑', 'Edit') + '</button>'
+      + '<button class="btn btn-danger btn-sm" data-act="del">' + t('删除', 'Delete') + '</button>'
+      + '</div></div>';
+  });
+  h += '</div>';
+  return h;
+}
+
+function field(label, key, order, opts) {
+  opts = opts || {};
+  return '<div><div class="form-label">' + esc2(label) + '</div>'
+    + '<input class="input-field" data-field="' + key + '" type="' + (opts.type || 'text') + '"'
+    + ' value="' + esc2(order[key]) + '" placeholder="' + esc2(opts.ph || '') + '"></div>';
+}
+
+function renderEditor() {
+  var o = editing;
+  var h = renderNav();
+  h += '<div class="ord-head"><h1>' + (o.no ? t('编辑订单', 'Edit Order') : t('新建订单', 'New Order')) + '</h1>'
+    + '<span style="flex:1"></span>'
+    + '<button class="btn btn-secondary btn-sm" id="ord-cancel">' + t('取消', 'Cancel') + '</button>'
+    + '<button class="btn btn-primary btn-sm" id="ord-save">' + t('保存', 'Save') + '</button></div>';
+
+  h += '<div class="ord-card"><h2>' + t('基本信息', 'Basics') + '</h2><div class="field-grid">'
+    + field(t('订单号 / PO No.', 'Order / PO No.'), 'no', o, { ph: 'PO-2026-001' })
+    + field(t('订单日期', 'Order Date'), 'date', o, { type: 'date' })
+    + field(t('币种', 'Currency'), 'currency', o, { ph: 'USD' })
+    + field(t('贸易条款', 'Incoterm'), 'incoterm', o, { ph: 'FOB' })
+    + '</div></div>';
+
+  h += '<div class="ord-card"><h2>' + t('买方', 'Buyer') + '</h2><div class="field-grid">'
+    + field(t('公司', 'Company'), 'buyerCompany', o)
+    + field(t('联系人', 'Contact'), 'buyerContact', o)
+    + field(t('地址', 'Address'), 'buyerAddress', o)
+    + field(t('电话', 'Phone'), 'buyerPhone', o)
+    + field(t('邮箱', 'Email'), 'buyerEmail', o)
+    + field(t('税号', 'Tax ID'), 'buyerTaxId', o)
+    + field(t('国家', 'Country'), 'buyerCountry', o)
+    + '</div></div>';
+
+  h += '<div class="ord-card"><h2>' + t('卖方 / 出口方', 'Seller / Exporter') + '</h2><div class="field-grid">'
+    + field(t('公司', 'Company'), 'sellerCompany', o)
+    + field(t('联系人', 'Contact'), 'sellerContact', o)
+    + field(t('地址', 'Address'), 'sellerAddress', o)
+    + field(t('电话', 'Phone'), 'sellerPhone', o)
+    + field(t('邮箱', 'Email'), 'sellerEmail', o)
+    + field(t('税号', 'Tax ID'), 'sellerTaxId', o)
+    + '</div></div>';
+
+  h += '<div class="ord-card"><h2>' + t('贸易与装运', 'Trade & Shipment') + '</h2><div class="field-grid">'
+    + field(t('付款方式', 'Payment Terms'), 'paymentTerms', o)
+    + field(t('装运港', 'Port of Loading'), 'portOfLoading', o)
+    + field(t('目的港', 'Port of Discharge'), 'portOfDischarge', o)
+    + field(t('原产国', 'Country of Origin'), 'countryOfOrigin', o)
+    + field(t('目的国', 'Destination Country'), 'destinationCountry', o)
+    + '</div></div>';
+
+  h += '<div class="ord-card"><h2>' + t('商品明细', 'Items') + '</h2>'
+    + '<table class="ord-items"><thead><tr>'
+    + ['#', t('品名', 'Description'), 'HS', t('数量', 'Qty'), t('单位', 'Unit'), t('单价', 'Unit Price'), t('小计', 'Amount'), '']
+      .map(function (x) { return '<th>' + x + '</th>'; }).join('')
+    + '</tr></thead><tbody id="ord-items">';
+  if (!o.items.length) {
+    h += '<tr class="ord-empty-row"><td colspan="8" style="color:var(--text-muted);padding:10px 4px;">'
+      + t('还没有明细，点下面「添加一行」', 'No items yet — click "Add row" below') + '</td></tr>';
+  }
+  o.items.forEach(function (it, i) {
+    var amount = (parseFloat(it.qty) || 0) * (parseFloat(it.unitPrice) || 0);
+    h += '<tr data-idx="' + i + '">'
+      + '<td>' + (i + 1) + '</td>'
+      + '<td><input class="input-field" data-item="description" value="' + esc2(it.description) + '"></td>'
+      + '<td><input class="input-field" data-item="hsCode" value="' + esc2(it.hsCode) + '"></td>'
+      + '<td><input class="input-field" data-item="qty" type="number" step="0.01" value="' + esc2(it.qty) + '"></td>'
+      + '<td><input class="input-field" data-item="unit" value="' + esc2(it.unit) + '"></td>'
+      + '<td><input class="input-field" data-item="unitPrice" type="number" step="0.0001" value="' + esc2(it.unitPrice) + '"></td>'
+      + '<td class="ord-amount" data-amount>' + amount.toFixed(2) + '</td>'
+      + '<td><button class="btn btn-danger btn-sm" data-act="del-item">×</button></td></tr>';
+  });
+  h += '</tbody></table>'
+    + '<div class="ord-total">' + t('合计', 'Total') + ': <strong id="ord-total">' + esc2(money(orderTotals(o).amount, o.currency)) + '</strong></div>'
+    + '<button class="btn btn-secondary btn-sm" id="ord-add-item" style="margin-top:10px">+ ' + t('添加一行', 'Add row') + '</button>'
+    + '</div>';
+
+  h += '<div class="ord-card"><h2>' + t('备注', 'Notes') + '</h2>'
+    + '<textarea class="input-field" style="width:100%;min-height:60px" data-field="note">' + esc2(o.note) + '</textarea></div>';
+  return h;
+}
+
+function collectEditor() {
+  var o = editing;
+  document.querySelectorAll('[data-field]').forEach(function (el) {
+    o[el.getAttribute('data-field')] = el.value;
+  });
+  var rows = document.querySelectorAll('#ord-items tr[data-idx]');
+  var items = [];
+  rows.forEach(function (tr) {
+    var idx = parseInt(tr.getAttribute('data-idx'), 10);
+    var it = o.items[idx] || newOrderItem();
+    tr.querySelectorAll('[data-item]').forEach(function (el) {
+      it[el.getAttribute('data-item')] = el.value;
+    });
+    items.push(it);
+  });
+  o.items = items;
+  return o;
+}
+
+function bind() {
+  var newBtn = document.getElementById('ord-new');
+  if (newBtn) newBtn.onclick = function () { editing = newOrder(); render(); };
+
+  var cancel = document.getElementById('ord-cancel');
+  if (cancel) cancel.onclick = function () { editing = null; render(); };
+
+  var save = document.getElementById('ord-save');
+  if (save) save.onclick = function () {
+    var o = collectEditor();
+    if (!o.no && !o.buyerCompany) {
+      showToast(t('至少填一个订单号或买方公司', 'Fill at least an order no. or buyer company'), 'warn');
+      return;
+    }
+    upsertOrder(o);
+    editing = null;
+    render();
+    showToast(t('订单已保存', 'Order saved'));
+  };
+
+  var addItem = document.getElementById('ord-add-item');
+  if (addItem) addItem.onclick = function () {
+    collectEditor();
+    editing.items.push(newOrderItem());
+    render();
+  };
+
+  document.querySelectorAll('.ord-row').forEach(function (row) {
+    var id = row.getAttribute('data-id');
+    var edit = row.querySelector('[data-act="edit"]');
+    var del = row.querySelector('[data-act="del"]');
+    if (edit) edit.onclick = function () { editing = JSON.parse(JSON.stringify(getOrder(id))); render(); };
+    if (del) del.onclick = function () {
+      var o = getOrder(id);
+      if (!confirm(t('删除订单「', 'Delete order "') + ((o && o.no) || '') + t('」？此操作不可撤销。', '"? This cannot be undone.'))) return;
+      deleteOrder(id);
+      render();
+      showToast(t('已删除', 'Deleted'));
+    };
+  });
+
+  document.querySelectorAll('[data-act="del-item"]').forEach(function (btn) {
+    btn.onclick = function () {
+      var tr = btn.closest('tr');
+      var idx = parseInt(tr.getAttribute('data-idx'), 10);
+      collectEditor();
+      editing.items.splice(idx, 1);
+      render();
+    };
+  });
+
+  // 明细改动实时刷新小计与合计（不重绘整表，避免抢焦点）
+  document.querySelectorAll('#ord-items tr[data-idx]').forEach(function (tr) {
+    var qtyEl = tr.querySelector('[data-item="qty"]');
+    var priceEl = tr.querySelector('[data-item="unitPrice"]');
+    var cell = tr.querySelector('[data-amount]');
+    var refresh = function () {
+      var v = (parseFloat(qtyEl.value) || 0) * (parseFloat(priceEl.value) || 0);
+      cell.textContent = v.toFixed(2);
+      collectEditor();
+      var totalEl = document.getElementById('ord-total');
+      if (totalEl) totalEl.textContent = money(orderTotals(editing).amount, editing.currency);
+    };
+    if (qtyEl && priceEl) { qtyEl.oninput = refresh; priceEl.oninput = refresh; }
+  });
+}
+
+applyTheme();
+render();
+</script>
+</body>
+</html>
