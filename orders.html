@@ -33,6 +33,8 @@
 .ord-items th { text-align: left; font-weight: 600; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--card-border); }
 .ord-items td { padding: 3px 4px; }
 .ord-items input { width: 100%; }
+.ord-bundle { display: flex; flex-direction: column; gap: 6px; }
+.ord-bundle-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: 8px; }
 .ord-total { text-align: right; font-size: 13px; margin-top: 8px; }
 @media (max-width: 640px) {
   .ord-row { grid-template-columns: 1fr; }
@@ -43,6 +45,7 @@
 <script>
 var appLang = getLang();
 var editing = null;   // 正在编辑的订单对象（null = 列表视图）
+var bundleId = null;  // 正在展开「单据包」的订单 id
 
 function t(zh, en) { return appLang === 'zh' ? zh : en; }
 function money(n, cur) { return (cur || 'USD') + ' ' + (n || 0).toFixed(2); }
@@ -61,6 +64,26 @@ function renderNav() {
     + '<div class="nav-right">'
     + '<a href="index.html" class="nav-item">' + t('返回工作台', 'Back to Workspace') + '</a>'
     + '<span class="nav-status">' + t('订单主数据', 'ORDER MASTER') + '</span></div></nav>';
+}
+
+function renderBundle(o) {
+  var h = '<div class="ord-card" style="margin:8px 0 0;"><h2>' + t('单据包', 'Document Bundle')
+    + ' <span class="ord-meta">' + esc2(o.no || '') + '</span></h2><div class="ord-bundle">';
+  ORDER_DOC_TYPES.forEach(function (d) {
+    var hasMap = !!ORDER_FIELD_MAP[d.dt];
+    var existing = localStorage.getItem(userKey('doc_data_' + d.dt));
+    var status = existing ? t('已有单据', 'exists') : t('未生成', 'not yet');
+    h += '<div class="ord-bundle-item">'
+      + '<div><div>' + esc2(appLang === 'zh' ? d.labelZh : d.labelEn) + '</div>'
+      + '<div class="ord-meta">' + status + '</div></div>'
+      + (hasMap
+        ? '<button class="btn btn-primary btn-sm" data-doc="' + esc2(d.dt) + '" data-page="' + esc2(d.page) + '">'
+          + t('用订单填这张', 'Prefill') + '</button>'
+        : '<span class="ord-meta" title="' + t('这一版还没做映射', 'Mapping not ready') + '">' + t('待补', 'todo') + '</span>')
+      + '</div>';
+  });
+  h += '</div></div>';
+  return h;
 }
 
 function renderList() {
@@ -87,9 +110,11 @@ function renderList() {
       + '<div class="ord-meta">' + esc2(s.qty) + ' ' + t('件', 'pcs') + ' · ' + esc2(o.incoterm || '') + '</div></div>'
       + '<div class="ord-amount">' + esc2(money(s.amount, o.currency)) + '</div>'
       + '<div class="ord-actions">'
+      + '<button class="btn btn-secondary btn-sm" data-act="docs">' + t('单据包', 'Documents') + '</button>'
       + '<button class="btn btn-secondary btn-sm" data-act="edit">' + t('编辑', 'Edit') + '</button>'
       + '<button class="btn btn-danger btn-sm" data-act="del">' + t('删除', 'Delete') + '</button>'
       + '</div></div>';
+    if (bundleId === o.id) h += renderBundle(o);
   });
   h += '</div>';
   return h;
@@ -225,6 +250,8 @@ function bind() {
     var id = row.getAttribute('data-id');
     var edit = row.querySelector('[data-act="edit"]');
     var del = row.querySelector('[data-act="del"]');
+    var docs = row.querySelector('[data-act="docs"]');
+    if (docs) docs.onclick = function () { bundleId = (bundleId === id ? null : id); render(); };
     if (edit) edit.onclick = function () { editing = JSON.parse(JSON.stringify(getOrder(id))); render(); };
     if (del) del.onclick = function () {
       var o = getOrder(id);
@@ -232,6 +259,14 @@ function bind() {
       deleteOrder(id);
       render();
       showToast(t('已删除', 'Deleted'));
+    };
+  });
+
+  document.querySelectorAll('[data-doc]').forEach(function (btn) {
+    btn.onclick = function () {
+      var o = getOrder(bundleId);
+      if (!o) return;
+      startOrderDoc(o, btn.getAttribute('data-doc'), btn.getAttribute('data-page'));
     };
   });
 

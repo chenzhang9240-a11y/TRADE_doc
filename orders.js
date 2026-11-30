@@ -121,3 +121,110 @@ var ORDER_DOC_TYPES = [
   { dt: 'insurance_policy', page: 'insurance-policy.html', labelZh: '保险单', labelEn: 'Insurance Policy' },
   { dt: 'customs_declaration', page: 'customs-declaration.html', labelZh: '报关单', labelEn: 'Customs Declaration' }
 ];
+
+// ===== 订单 → 各单据的字段映射（阶段 C · 1b）=====
+// 键是「单据里的 data 字段名」，值是「订单里的字段名」。
+// 各单据的字段名实测来自 tests/_schema-baseline.json，不是猜的：
+//   同一件事在不同单据里叫法不同（CI 用 shipperCompany，PI 用 sellerName，
+//   CO 用 exporterName；明细里 qty/quantity、unitValue/unitPrice、
+//   noOfPkgs/numberOfPkgs 全都不一样），所以必须一张表一页一页对。
+var ORDER_FIELD_MAP = {
+  proforma_invoice: {
+    fields: {
+      buyerCompany: 'buyerCompany', buyerName: 'buyerContact', buyerAddress: 'buyerAddress',
+      buyerPhone: 'buyerPhone', buyerTaxId: 'buyerTaxId',
+      sellerName: 'sellerCompany', sellerAddress: 'sellerAddress', sellerPhone: 'sellerPhone', sellerTaxId: 'sellerTaxId',
+      poNo: 'no', currency: 'currency', paymentTerms: 'paymentTerms',
+      destinationCountry: 'destinationCountry', countryOfExport: 'countryOfOrigin',
+      dateOfIssue: 'date'
+    },
+    items: { description: 'description', hsCode: 'hsCode', qty: 'qty', unitOfMeasure: 'unit', unitPrice: 'unitPrice', marks: 'marks' }
+  },
+  commercial_invoice: {
+    fields: {
+      consigneeCompany: 'buyerCompany', consigneeName: 'buyerContact', consigneeAddress: 'buyerAddress',
+      consigneePhone: 'buyerPhone', consigneeTaxId: 'buyerTaxId',
+      shipperCompany: 'sellerCompany', shipperName: 'sellerContact', shipperAddress: 'sellerAddress',
+      shipperPhone: 'sellerPhone', shipperTaxId: 'sellerTaxId',
+      poNo: 'no', currency: 'currency', paymentTerms: 'paymentTerms',
+      destinationCountry: 'destinationCountry', exportCountry: 'countryOfOrigin', dateOfExport: 'date'
+    },
+    items: {
+      description: 'description', hsCode: 'hsCode', qty: 'qty', unitValue: 'unitPrice', unitOfMeasure: 'unit',
+      noOfPkgs: 'packages', marks: 'marks', weight: 'grossWeight', typeOfPackaging: 'unit', countryOfOrigin: 'origin'
+    }
+  },
+  packing_list: {
+    fields: {
+      consigneeCompany: 'buyerCompany', consigneeName: 'buyerContact', consigneeAddress: 'buyerAddress',
+      consigneePhone: 'buyerPhone',
+      shipperCompany: 'sellerCompany', shipperName: 'sellerContact', shipperAddress: 'sellerAddress', shipperPhone: 'sellerPhone',
+      poNo: 'no', portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge',
+      dateOfExport: 'date', invoiceNo: 'no'
+    },
+    items: {
+      description: 'description', qty: 'qty', noOfPkgs: 'packages', netWeight: 'netWeight', grossWeight: 'grossWeight',
+      measurement: 'measurement', marks: 'marks', unitOfMeasure: 'unit', typeOfPackaging: 'unit'
+    }
+  },
+  commercial_packing_list: {
+    fields: {
+      consigneeCompany: 'buyerCompany', consigneeName: 'buyerContact', consigneeAddress: 'buyerAddress', consigneePhone: 'buyerPhone',
+      shipperCompany: 'sellerCompany', shipperName: 'sellerContact', shipperAddress: 'sellerAddress', shipperPhone: 'sellerPhone',
+      poNo: 'no', portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge',
+      dateOfExport: 'date', invoiceNo: 'no', contractNo: 'no', shippingMark: 'marks'
+    },
+    items: {
+      description: 'description', qtyPerPkg: 'qty', numberOfPkgs: 'packages',
+      netWeightPerPkg: 'netWeight', grossWeightPerPkg: 'grossWeight',
+      measurementCBM: 'measurement', unitOfMeasure: 'unit', typeOfPackaging: 'unit', specification: 'hsCode'
+    }
+  },
+  certificate_of_origin: {
+    fields: {
+      exporterName: 'sellerCompany', exporterAddress: 'sellerAddress', exporterCountry: 'countryOfOrigin',
+      consigneeName: 'buyerCompany', consigneeAddress: 'buyerAddress', consigneeCountry: 'buyerCountry',
+      countryOfOrigin: 'countryOfOrigin', destinationCountry: 'destinationCountry',
+      portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge', invoiceNo: 'no', dateOfExport: 'date'
+    },
+    items: { description: 'description', hsCode: 'hsCode', quantity: 'qty', numberOfPkgs: 'packages', grossWeight: 'grossWeight', marks: 'marks' }
+  }
+};
+
+// 生成预填包：只带订单里真有值的字段，空字段一律不带（否则会把单据里已有的内容清空）
+function buildOrderPrefill(order, dt) {
+  var map = ORDER_FIELD_MAP[dt];
+  if (!map) return null;
+  var isBlank = function (v) { return v === '' || v === undefined || v === null; };
+  var fields = {};
+  for (var k in map.fields) {
+    var v = order[map.fields[k]];
+    if (!isBlank(v)) fields[k] = v;
+  }
+  var items = (order.items || []).map(function (it) {
+    var o = {};
+    for (var ik in map.items) {
+      var iv = it[map.items[ik]];
+      if (!isBlank(iv)) o[ik] = iv;
+    }
+    return o;
+  }).filter(function (o) { return Object.keys(o).length > 0; });
+  return { fields: fields, items: items };
+}
+
+// 「用这个订单开单」：把预填包写进一次性 key，然后带着 order= 跳到目标页面
+function startOrderDoc(order, dt, page) {
+  var prefill = buildOrderPrefill(order, dt);
+  if (!prefill) return false;
+  prefill.orderId = order.id;
+  prefill.orderNo = order.no || '';
+  prefill.createdAt = Date.now();
+  try {
+    localStorage.setItem(userKey('order_prefill_' + dt), JSON.stringify(prefill));
+  } catch (e) {
+    console.warn('[TRADE_doc] 订单预填写入失败:', e.message);
+    return false;
+  }
+  location.href = page + '?order=' + encodeURIComponent(order.id);
+  return true;
+}

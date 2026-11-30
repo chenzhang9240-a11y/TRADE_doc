@@ -16,7 +16,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 125 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 140 秒
+- **测试：** Playwright 冒烟/回归 129 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 155 秒
 
 ---
 
@@ -927,7 +927,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（125 例，约 140 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（129 例，约 155 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -935,7 +935,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：125 个 Playwright 用例，跑一遍约 140 秒。**
+**已有自动化回归网：129 个 Playwright 用例，跑一遍约 155 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -952,7 +952,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/validate.spec.js`（4）：空发票导出被拦并列问题、填好不打扰、毛重<净重被提示、Excel 同样体检
 - `tests/mobile.spec.js`（12）：390px 下 6 个关键页 + 首页无横向溢出、顶栏单行（高度/nowrap/按钮文案完整）、输入框 16px 且够高、标签栏横向滚动、预览字段行上下排，外加一条「1280px 桌面不受影响」的兜底
 - `tests/i18n.spec.js`（8）：5 个页面英文模式界面外壳零中文、面包屑/副标题跟随语言、模板名与币种跟着切、中文模式双语标签不倒退
-- `tests/orders.spec.js`（6）：订单页空态/新建含明细（断言金额 3740）/刷新持久与编辑/删除要确认/空订单被拒/不动 doc_data/首页两个入口
+- `tests/orders.spec.js`（10）：订单页空态/新建含明细（断言金额 3740）/刷新持久与编辑/删除要确认/空订单被拒/不动 doc_data/首页两个入口
 - `tests/schema-snapshot.spec.js`（2）：19 页的字段 key / 明细列 key / 下拉数量跟 `tests/_schema-baseline.json` 一一比对；另一条校验「基线覆盖全部页面，且每页都真抽到字段」（防止提取器的正则静默失效，把「抽不到」当成「没字段」）
 - `tests/templates-v2.spec.js`（9）：配置弹窗搜索过滤、分组折叠、必填锁图标、已选计数；复制模板继承字段、重命名（内置模板不给改）、导出只含自定义模板、导入还原、坏文件被拒、工具只在 4 个标准页注入
 - `tests/offline.spec.js`（5）：断网导出 Excel（断言无外网请求）+ 断网打开页面 + 汇率回退缓存并提示 + localhost 不注册 SW + `?sw=1` 注册后断网仍能渲染

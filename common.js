@@ -324,6 +324,52 @@ function getLang() {
   });
 })();
 
+// ===== 订单预填（阶段 C · 1b）=====
+// 订单页点「用这个订单开单」会写一个一次性 key（order_prefill_<dt>），
+// 然后带 ?order=<id> 跳到单据页。这里在页面 init() 之后把它合并进 data。
+//
+// 为什么不让页面各自改 init()：19 个页面各有一份 init，改一遍就是 19 处风险；
+// 统一在 window.load 时补一刀，页面代码一行都不用动。
+function applyOrderPrefill() {
+  try {
+    var m = /[?&]order=([A-Za-z0-9_]+)/.exec(location.search);
+    if (!m) return;
+    if (typeof DT === 'undefined' || typeof data === 'undefined' || !data) return;
+
+    var key = userKey('order_prefill_' + DT);
+    var raw = localStorage.getItem(key);
+    if (!raw) return;
+    var p = JSON.parse(raw);
+    if (!p || p.orderId !== m[1]) return;
+
+    for (var k in p.fields || {}) data[k] = p.fields[k];
+    if (p.items && p.items.length) {
+      var base = (data.items && data.items.length) ? data.items[0] : {};
+      data.items = p.items.map(function (it) {
+        var row = {};
+        for (var bk in base) row[bk] = '';   // 先按单据自己的列建行，避免多出订单独有的键
+        for (var ik in it) row[ik] = it[ik];
+        return row;
+      });
+      // 明细行合计交给各页自己的算法（CI 是 totalValue、CPL 是 totalQty…），不在这里硬编码
+      if (typeof autoCalcItem === 'function') {
+        data.items.forEach(function (it) { autoCalcItem(DT, it); });
+      }
+    }
+
+    saveDocData(DT, data);
+    localStorage.removeItem(key);            // 一次性消费，刷新不会重复覆盖
+    if (typeof renderAll === 'function') renderAll();
+    if (typeof showToast === 'function') {
+      showToast((getLang() === 'zh' ? '已按订单 ' : 'Prefilled from order ') + (p.orderNo || '') + (getLang() === 'zh' ? ' 填入，请核对后保存' : ' — please review'));
+    }
+  } catch (e) {
+    console.warn('[TRADE_doc] 订单预填失败:', e && e.message);
+  }
+}
+
+window.addEventListener('load', applyOrderPrefill);
+
 // Async IP-based language detection (called once per session)
 function detectLangByIP() {
   if (localStorage.getItem('app_lang') || localStorage.getItem('app_geo_lang')) return;

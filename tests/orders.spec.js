@@ -154,3 +154,109 @@ test.describe('订单页', () => {
     await expect(page.locator('h1')).toContainText(/订单|Orders/);
   });
 });
+
+test.describe('单据包与预填', () => {
+  async function makeOrder(page, no, buyer) {
+    await page.goto('/orders.html');
+    await page.waitForTimeout(300);
+    await page.click('#ord-new');
+    await fillField(page, 'no', no);
+    await fillField(page, 'buyerCompany', buyer);
+    await fillField(page, 'buyerContact', 'John Smith');
+    await fillField(page, 'buyerAddress', '123 Main St, LA');
+    await fillField(page, 'portOfLoading', 'Shanghai');
+    await fillField(page, 'portOfDischarge', 'Los Angeles');
+    await page.click('#ord-add-item');
+    await page.waitForTimeout(150);
+    const row = page.locator('#ord-items tr[data-idx]').nth(0);
+    await row.locator('[data-item="description"]').fill('Cotton T-Shirt');
+    await row.locator('[data-item="hsCode"]').fill('6109.10');
+    await row.locator('[data-item="qty"]').fill('1000');
+    await row.locator('[data-item="unitPrice"]').fill('3.5');
+    await page.click('#ord-save');
+    await page.waitForTimeout(350);
+  }
+
+  test('单据包列出 8 张单据，已做映射的可以直接填', async ({ page }) => {
+    await makeOrder(page, 'PO-B1', 'Buyer B1');
+    await page.click('[data-act="docs"]');
+    await page.waitForTimeout(300);
+
+    await expect(page.locator('.ord-bundle-item')).toHaveCount(8);
+    const ready = await page.locator('[data-doc]').evaluateAll((els) => els.map((e) => e.getAttribute('data-doc')));
+    expect(ready.sort()).toEqual([
+      'certificate_of_origin', 'commercial_invoice', 'commercial_packing_list',
+      'packing_list', 'proforma_invoice'
+    ]);
+  });
+
+  test('用订单开商业发票：字段、明细、合计都对，且是一次性的', async ({ page }) => {
+    await makeOrder(page, 'PO-CI-1', 'ABC Trading LLC');
+    await page.click('[data-act="docs"]');
+    await page.waitForTimeout(250);
+    await page.click('[data-doc="commercial_invoice"]');
+    await page.waitForURL(/commercial-invoice\.html\?order=/, { timeout: 10000 });
+    await page.waitForTimeout(1000);
+
+    const r = await page.evaluate(() => ({
+      consignee: data.consigneeCompany,
+      contact: data.consigneeName,
+      address: data.consigneeAddress,
+      po: data.poNo,
+      currency: data.currency,
+      itemCount: data.items.length,
+      item0: data.items[0] && { d: data.items[0].description, q: data.items[0].qty, p: data.items[0].unitValue, total: data.items[0].totalValue },
+      prefillLeft: localStorage.getItem(userKey('order_prefill_commercial_invoice'))
+    }));
+    expect(r.consignee).toBe('ABC Trading LLC');
+    expect(r.contact).toBe('John Smith');
+    expect(r.address).toBe('123 Main St, LA');
+    expect(r.po).toBe('PO-CI-1');
+    expect(r.itemCount).toBe(1);
+    expect(r.item0.d).toBe('Cotton T-Shirt');
+    expect(r.item0.q).toBe('1000');
+    expect(r.item0.p).toBe('3.5');
+    expect(r.item0.total, '行合计应由 autoCalc 算出来').toBe('3500.00');
+    expect(r.prefillLeft, '预填包应被一次性消费').toBeNull();
+
+    // 手改后刷新，不会被预填再覆盖
+    await page.evaluate(() => { data.consigneeCompany = '手改过的公司'; saveDocData(DT, data); });
+    await page.reload();
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => data.consigneeCompany)).toBe('手改过的公司');
+  });
+
+  test('预填包与 URL 里的订单不匹配时不生效', async ({ page }) => {
+    await page.goto('/commercial-invoice.html');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      localStorage.setItem(userKey('order_prefill_commercial_invoice'),
+        JSON.stringify({ orderId: 'ord_fake', orderNo: 'X', fields: { consigneeCompany: '不该出现' }, items: [] }));
+    });
+    await page.goto('/commercial-invoice.html?order=ord_other');
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => data.consigneeCompany)).not.toBe('不该出现');
+  });
+
+  test('包装单也能从订单取到唛头与港口', async ({ page }) => {
+    await makeOrder(page, 'PO-PL-1', 'Buyer PL');
+    await page.click('[data-act="docs"]');
+    await page.waitForTimeout(250);
+    await page.click('[data-doc="packing_list"]');
+    await page.waitForURL(/packing-list\.html\?order=/, { timeout: 10000 });
+    await page.waitForTimeout(900);
+
+    const r = await page.evaluate(() => ({
+      consignee: data.consigneeCompany,
+      po: data.poNo,
+      pol: data.portOfLoading,
+      pod: data.portOfDischarge,
+      qty: data.items[0] && data.items[0].qty
+    }));
+    expect(r.consignee).toBe('Buyer PL');
+    expect(r.po).toBe('PO-PL-1');
+    expect(r.pol).toBe('Shanghai');
+    expect(r.pod).toBe('Los Angeles');
+    expect(r.qty).toBe('1000');
+  });
+});
