@@ -63,7 +63,9 @@ TRADE_doc/
 ├── llms.txt / llms-full.txt       # 供 LLM 抓取的项目说明
 ├── robots.txt
 ├── docs/superpowers/              # 设计文档（specs）与实施计划（plans）
-├── AGENTS.md / CLAUDE.md          # 面向 AI 编码助手的项目约定
+├── docs/guide/                    # 架构 / 功能 / 导出 / 工程 / 决策 五章（CLAUDE.md 的详细版）
+├── CLAUDE.md                      # 入口：硬约束 + 关键坐标 + 命令 + 导航
+├── AGENTS.md                      # 指针：规则只有一份，指向 CLAUDE.md
 └── package.json                   # 仅含 @playwright/test 依赖（仓库当前无测试用例）
 ```
 

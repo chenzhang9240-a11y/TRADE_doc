@@ -1,0 +1,207 @@
+# TRADE_doc — 核心功能实现（合计 / 保存反馈 / 移动端 / i18n / 离线 / 模板 / 订单）
+
+> 本文件由原 `CLAUDE.md` 拆分而来（原文 869 行 / 69KB，超过工作区指令预算 65536 字节会被截断）。
+> 内容为**原样搬迁**，没有改写，只在开头加了这一行说明。
+> 导航见 [CLAUDE.md](../../CLAUDE.md)；硬约束与常用命令也在那里。
+> 正文里的「见上文 / 见下文」沿用原 `CLAUDE.md` 的顺序，跨章请用下面的导航链接。
+> 上一章：[01-architecture.md](01-architecture.md) · 下一章：[03-export-and-templates.md](03-export-and-templates.md)
+
+## 合计（2026-11 统一规则）
+
+**所有单证的合计一律由明细自动汇总，页面上不再有"手动填写合计"的输入框。**
+
+- 统一渲染器：`totalsSummaryHtml(rows, title)`（common.js）。`rows = [{label, value}, ...]`，空值显示 `—`，返回 `<div class="totals-summary">` 只读块。新页面/Section 直接调用它，不要再手写合计 HTML。
+- 各单证的合计来源：
+
+| 单证 | 合计计算位置 | 备注 |
+|------|-------------|------|
+| commercial_invoice | `renderForm()` 内 reduce items | 四格：总件数 / 总数量 / 总重量 / 总货值；模板键 `totals.packages` / `totals.qty` / `totals.weight` / `totals.invoiceValue` |
+| packing_list | `plTotalsHtml()` / `renderPlTotals()` | `_plItem` 只刷合计块，不重绘整表（保焦点） |
+| commercial_packing_list | `renderForm()` 内 reduce items | `_plItem` 里 renderForm，合计随之刷新 |
+| proforma_invoice | `renderForm()` 内 reduce items | 总数量 / 总金额 |
+| customs_declaration | `renderForm()` 内 reduce items | 总数量 / 总价值；`autoCalcItem` 支持 `quantity×unitPrice → totalAmount` |
+| trade_contract | `autoCalcTC()` → `data.totalAmount` | init / 每次明细变更 / 加载示例都会重算 |
+| commercial_quotation | `autoCalcCQ()` → `data.subtotal/grandTotal` | 同上 |
+| bill_of_lading | `_blCalcTotals()` → `data.totalPkgs/totalGrossWeight/totalMeasurement` | **init 时必须先调用一次**，否则会沿用存档旧值 |
+| shipper_letter_instruction | `_sliCalcTotals()` → `sd.*` / `ad.*` | 海运/空运各一套 |
+
+- ⚠ **不要再写 `d.totalXxx || 实时值` 这种"覆盖值优先"逻辑**：2026-11 之前就是这样，示例数据把手填合计写进去后，用户改明细合计永远不动，而且导出会带着错误金额出去。
+- 存档里可能残留旧的 `totalPkgs/totalWeight/totalInvoiceValue` 等字段，代码已不再读取（除上表中由 calc 函数主动写入的 `d.*`），可忽略。
+- 各页 `loadSample()` 不再写入这些合计字段。
+
+---
+
+## 保存反馈与导出体检（B2 · 2026-11）
+
+### 保存反馈
+
+- 所有保存都走 `saveDocData(dt, data)`：写主数据 → `writeDocMeta()` → `notifySaved()`。
+- **提示只对用户操作弹**：`notifySaved()` 看 `window.__dshLastEditAt`（由 document 捕获阶段的 `change`/`input` 记录），4 秒内没有交互就静默 —— 初始化 / 模板迁移 / 加载示例也会调 `saveDocData`，这些不该弹「已保存」。
+- 提示是右上角绿色胶囊 `#save-chip`（`aria-live="polite"`，1.4s 后淡出），由 common.js 注入，19 页无需改 HTML。
+- **兜底保存**：用户输入后没失焦就关页/切走时 `change` 还没触发，会丢最后一次输入。common.js 监听 `visibilitychange`/`pagehide` 主动 `blur()` 当前焦点元素，让页面自己的 `onchange` 跑起来保存（不碰页面代码）。
+- **`doc_meta_<dt>`**：每次保存写 `{ version, savedAt, bytes, hash }`。历史页顶部由 `injectHistoryMeta()` 显示「最后保存 10:04 · 1 KB · 第 3 次保存」；`switchTab('history')` 里也要调一次，否则进历史页看到的是旧时间。
+
+### 导出前体检
+
+```js
+EXPORT_CHECKS[dt](d, add)          // 通用规则表：按单据类型列问题
+collectExportIssues(dt, data)      // 通用规则 + 页面注册的 validator，合并去重
+confirmExportIssues(dt, data)      // 有问题时 confirm 列清单，返回 false 则中止导出
+registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面用）
+```
+
+- 覆盖：单号为空、明细全空、金额为 0、装运日期早于签约日期、总毛重 < 总净重（两种装箱单）、保单金额为空、SLI 海运空运都为空、委托人为空。
+- **只写「几乎一定是错」的规则**，否则每次都弹确认，用户会习惯性点「继续」，等于没有检查。
+- 新增单据类型时在 `EXPORT_CHECKS` 补一条；PDF 与 Excel 两条导出路径都会过这个检查。
+- 目前用原生 `confirm()`（同步），因为三个调用点（`exportPdfVector` / `doExportPdfRaster` / `doExportExcel`）都是同步判返回值。要换自绘弹窗必须把这三处改成回调式，**别只改 `confirmExportIssues`**。
+
+---
+
+## 移动端与多语言（B3 / B4 · 2026-11）
+
+### 移动端（≤640px）
+
+**全部媒体查询集中在 `common.css` 末尾那一个 `@media (max-width: 640px)` 块里**，页面自己不要写媒体查询。
+
+| 规则 | 原因 |
+|------|------|
+| `.global-nav` 内容全部 `white-space: nowrap`，面包屑 `overflow:hidden + ellipsis` | 顶栏是 52px 固定高，任何换行都会把「导出PDF」挤成「导/出/PDF」竖排 |
+| `.tab-bar` 横向滚动（`overflow-x:auto` + 按钮 `nowrap`） | 三列平分会把「Form Editor / 表单编辑」折成单字孤行 |
+| `.action-bar-left/right` 用 `grid auto-fit minmax(84px,1fr)` | 竖排堆叠太丑、挤成一行又太窄，两列网格最稳 |
+| `.input-field { font-size: 16px }` | iOS 对 <16px 的输入框会在聚焦时自动放大页面 |
+| `.items-table-container` 横向滚动 + `.items-table{min-width:620px}` | 宁可横滑，也别把列压成豆腐块 |
+| `#preview-container` 横向滚动；`.invoice-preview .field-row` 改上下两行 | `.field-label` 原来是 `min-width:145px` 的固定标签列，窄屏会把值挤成一列单字（实测值宽只剩 11px） |
+| `.doc-page { padding-top: 52px }` | 桌面是 60px，手机上多出的空白很明显 |
+
+⚠ **`.save-chip` 的位置/颜色/过渡全部在 CSS 里**（`#save-chip.save-chip` + `.show` 类），不要再用 `el.style.cssText` 写内联样式——内联样式优先级高于媒体查询，移动端就改不动了。
+
+⚠ **`renderTopBar()` 必须幂等**：它只查 `.top-bar` 是不够的（首次渲染后节点叫 `.global-nav`），2026-11 之前每调一次 `renderAll()` 就再插一条顶栏 —— 顶栏在流里堆叠、按钮点击还会触发多次。现在两种类名都认，并会删掉多余节点。改这里务必跑 `tests/mobile.spec.js` 之外的顶栏测试（见 `tests/i18n.spec.js` 里的渲染计数断言）。
+
+### 多语言（i18n）
+
+**约定：英文模式下界面外壳不许出现中文。** 判定口径：`#preview-container` 之外的所有可见文本 + `placeholder`/`title`。
+
+- 允许保留的只有「语言切换」类文案：`EN/中文`、`中文/English`、`Switch to 中文` —— 它们的语义就是"点它会切到中文"。
+- 中文模式下**双语标签保留**（`Form Editor / 表单编辑`、`+ Add Item / 添加项目`），英文模式下只显示英文（这两段分别是 `I18N.zh` / `I18N.en`，别复制串台）。
+- 新增文案：两个语言段都要加键；`I18N.en` 里放中文会被 `tests/i18n.spec.js` 直接拦下。
+- 单据预览内容按 `previewLang`，**不算界面残留**。
+
+已处理的几处历史残留：
+
+| 位置 | 以前 | 现在 |
+|------|------|------|
+| 顶栏面包屑 | `/ 商业发票 · Commercial Invoice` | 只显示当前语言的名字 |
+| 页面副标题 | 永远显示中文名 | 英文模式下隐藏（标题已是英文） |
+| 内置模板名 | 存档里固定 `完整版 (默认)` | `tmplDisplayName(t, isZh)` → `Full Version (Default)` |
+| 币种下拉 | `USD - 美元` | `currencyLabel(code, isZh)` + `CURRENCY_NAMES_EN` |
+| 成本估算分段名 | `一、国内段（起运港）` | `_ceSec(zh, en)` 建单据时按语言取 |
+| 首页工具卡片 | 英文名 + 一行中文名 | 英文模式不再补那行中文 |
+| 首页分组标题 | `单证生成` / `实用工具` | `I18N.en.sectionDoc/sectionUtil/sectionCert` 改成英文 |
+
+---
+
+## 基础卫生（2026-11 收尾批）
+
+这一批都是「不影响主流程但迟早咬人」的问题，改动分散但每处都很小。
+
+### 单一实现：不要重复定义同名函数
+`common.js` 里曾有两份 `getDocRef` —— JS 后定义覆盖先定义的，于是**先写的那份带 14 个 case 的实现是死代码**，实际生效的是后写那份只认 4 种单证的版本。结果 `proforma_invoice` / `commercial_quotation` / `cost_estimation` 的导出文件名拿不到单号（实测返回 `''`）。现在合并成一份，并加 `if (!data) return ''`。
+
+改 `common.js` 前可以顺手跑一次重复定义扫描：统计 `^function xxx` / `^var xxx =` 是否出现两次。
+
+### 无障碍（a11y）
+- `enhanceA11y()`（common.js）在 `renderAll()` 末尾调用，给 `#form-container` 里的 input/select/textarea 补 `aria-label`：
+  1. 字段名取**紧邻的前一个兄弟** `.form-label`（`field-grid` 是平铺布局，label 与 input 同级，**不是**父子）；去掉末尾的 `*`。
+  2. 明细表里的输入框用同列表头 `<th>`，要先把 `.col-label-cn` 那个 span 摘掉，否则会念成「唛头唛头」。
+  3. 兜底用 `placeholder`。
+- 只有图标（文字 ≤2 字符）的按钮，用 `title` 兜底成 `aria-label`。
+- ⚠ 不要给页面加 `for/id`——19 页 × 几十个字段，改一遍就是几百处改动；这个函数一处搞定，新增字段自动带上。
+
+### 首页统计与展示
+- `getDashboardStats().templateCount` **只数 `builtIn === false` 的模板**。以前是数 `_templates_v1` 这个 key 的个数，6 个页面的内置模板就被算成「已保存模板 6」。
+- 首页最近文档的所有字段都要 `esc()`（`title`/`ref`/`summary` 都来自用户输入，`ref` 是发票号）。
+- `getTimeAgo()` 走语言：中文「刚刚 / N 分钟前 / N 小时前 / N 天前」，英文保持 `just now / Nh ago`。
+- `getRecentDocuments()` 的 `title` 按界面语言给（同时保留 `titleZh`/`titleEn`）。
+
+### 汇率来源
+- 取到实时汇率后写 `data.rateUpdatedAt` / `data.rateSource`，界面上 `rateHintHtml()` 显示「实时汇率 · 11/27 12:37 · exchangerate-api.com」；没有时间戳时提示「手动输入，或点 ↻ 取实时汇率」。
+- `↻` 按钮补 `aria-label`（与 `title` 同文案）。
+
+---
+
+## 离线可用（B5 · 2026-11）
+
+「纯本地、不上传」是产品叙事，但之前有 3 个出网点，断网就残废。现在：
+
+| 依赖 | 处理 |
+|---|---|
+| ExcelJS（原来只有 `cdn.jsdelivr.net`） | 下载到本地 `exceljs.bundle.min.js`（925KB）；`ensureExcelJs()` 按数组顺序试，本地失败才回落 CDN |
+| 汇率 `api.exchangerate-api.com` | 按源币种缓存 `fx_rates_<from> = { at, rates }`；取不到就用缓存，并弹提示说明是旧汇率；连缓存都没有就提示手动输入 |
+| IP 语言探测 `ipapi.co` | `navigator.onLine === false` 时直接不发（它只是猜语言，没必要为它卡 3 秒） |
+| 页面本身 | `sw.js`（Service Worker）预缓存 25 个文件（19 页 + 4 个库 + index），断网刷新照常打开 |
+
+### Service Worker 的两条规矩
+1. **只在真实域名注册**。`localhost` / `127.0.0.1` 一律跳过 —— 那里是开发和 Playwright 跑测试的地方，注册了 SW 之后改文件刷新还是旧缓存，测试也会读到上一次的 HTML。本机想验证离线能力就用 `?sw=1` 强制注册。
+2. **改站点内容必须把 `sw.js` 顶部的 `VERSION` 加一**（`trade_doc_v1` → `v2`）。`activate` 会删掉非当前版本的缓存，不加版本用户会一直看到旧页面。
+
+### 离线回归怎么测（`tests/offline.spec.js`，5 例）
+- 用 `context.route('**/*')` 拦掉所有非 `127.0.0.1:8123` 的请求，再跑一次 Excel 导出 —— 断言文件 >2KB、文件名带单号、`external` 请求列表为空。这条能直接抓出「又把某个库放回 CDN」。
+- 断网状态下打开 CI、切到预览，断言标题/标签/表单都在、无未捕获错误。
+- 汇率：先 mock 一次成功响应（写缓存），再把接口 abort，断言 `data.exchangeRate` 变成缓存值、`rateSource` 含「缓存」、右上角有提示。
+- 断言 localhost 下 `getRegistrations()` 为 0。
+- `?sw=1` 注册后检查预缓存条目 >20、含 `common.js` 与 `exceljs.bundle.min.js`，然后 `context.setOffline(true)` 重新打开页面仍能渲染。
+
+---
+
+## 模板 v2（B6 · 2026-11）
+
+### 配置弹窗
+- 顶部**搜索框**（`#tmpl-field-search`）按字段标签过滤：命中的 `.tmpl-field-item` 保留，其余加 `.hidden`；整段没有命中就连 `.tmpl-modal-section` 一起隐藏；右侧显示「N 个匹配」。
+- **分组标题可折叠**：标题是 `<button class="tmpl-modal-section-title" onclick="tmplToggleSection(this)">`，折叠态给 `.tmpl-modal-section` 加 `.collapsed`，CSS 隐藏 `.tmpl-field-row`。**搜索时会自动展开**，否则结果藏在折叠段落里。
+- 标题右侧 `已选/总数`（`tmplUpdateSelCount()`），勾选时实时更新。
+- 必填字段用 🔒 + `title`（`tmpl-lock`），不再用红色 `*`。
+
+⚠ **搜索与折叠都只改 class，不重绘 DOM**。重绘会把用户此刻的勾选状态清掉（`tmplSaveFromModal` 是读 DOM 的，重绘等于把用户改动丢了）。
+
+### 工具栏（复制 / 重命名 / 导入 / 导出）
+`tmplInjectTools(dt, defaultFields)` 在 `tmplRenderBar()` 末尾注入 `#tmpl-tools`：
+
+| 按钮 | 行为 |
+|---|---|
+| ⧉ 复制 | `tmplCloneCurrent()`：复制当前模板（内置模板也能复制，得到一个可编辑副本），字段与预览语言一起带过去 |
+| ✎ 重命名 | `tmplRenameCurrent()`：仅自定义模板显示，内置模板隐藏 |
+| ↓ 导出 | `tmplExportJson()`：**只导出自定义模板**，文件名 `TRADE_doc_templates_<dt>_<日期>.json` |
+| ↑ 导入 | `tmplImportPicked()`：校验 `kind === 'templates'` 与 `dt` 一致 → 字段按键名对齐到 `defaultFields`（外来键丢弃）→ 重名加 ` (2)` 后缀 → 一律 `builtIn: false` |
+
+- 按钮用事件委托挂在 `#tmpl-tools` 上一次，按钮自身每次重绘，避免重复绑定。
+- 文件选择器 `#tmpl-import-file` 是隐藏 input，导入后清 `value` 以便重复选同一文件。
+- **导出不含内置模板**：内置模板由代码里的 `DEFAULT_FIELDS` 生成，每个页面自带；导出去再导回来只会得到一堆同名可编辑副本（实测就这样，很乱）。
+- `_tmplNameTaken(data, name)` 会同时比对自定义模板名和内置模板的中英文显示名，避免导入后出现两个「完整版 (默认)」。
+
+### 适用范围
+本轮只覆盖 **CI / CQ / CPL / PL** 这 4 个走 `common.js` 的页面。`bill-of-lading.html` 与 `trade-contract.html` 的模板栏是页面内拼字符串重绘的，注入的按钮会被它们自己的 `renderTmplBar()` 冲掉，**故不注入**（测试里有一条断言 BL 没有 `#tmpl-tools`）。要让它们也有这些能力，得先把它们的模板栏改成调用 common.js 的共享实现。
+
+---
+
+## 订单主数据（阶段 C · 1a · 2026-11）
+
+**要解决的问题**：一笔生意要开形式发票、商业发票、装箱单、提单、原产地证，买方信息、品名、数量、唛头、金额要在 6 个页面里重复填 6 遍，改一个数字要回去改 6 次。
+
+### 数据层 `orders.js`
+- 独立 key `userKey('orders_v1')`，**绝不碰** `doc_data_<dt>`。回退方式：删掉这个 key 就回到没有订单的状态。
+- 订单对象字段是**扁平 camelCase**（`buyerCompany`、`portOfLoading`…），为的是 1b 做预填时直接按键名映射，不用再写一层转换。
+- `orderTotals()` 永远按 `qty × unitPrice` 现算，不读任何手存金额（和「合计全自动」同一条原则）。
+- `ORDER_DOC_TYPES`：一份订单通常要开的 8 种单据，1b 用它在订单详情里显示「已生成/未生成」。
+- 订单数据损坏时按空处理并 `console.warn`，不让整页崩。
+
+### 页面 `orders.html`
+- 列表视图（单号 / 买方 / 金额 / 编辑删除）+ 编辑视图（基本信息、买方、卖方、贸易装运、明细表格、备注）。
+- 明细行改动只刷当前行小计与总计，**不重绘整表**（重绘会抢焦点，这个坑 B6 已经踩过一次）。
+- 空订单（既没有单号也没有买方公司）不允许保存。
+- 入口两处：首页导航栏「订单」+ 快速操作「订单管理」。
+
+### 回归网 `tests/orders.spec.js`（6 例）
+空态引导 + 新建保存明细（断言金额 3740 = 1000×3.5 + 200×1.2）、刷新持久与编辑、删除要确认（先取消再确认）、空订单被拒、**保存订单不影响任何 `doc_data_*`**、首页两个入口都在。
+
+---
+

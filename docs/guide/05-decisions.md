@@ -1,0 +1,61 @@
+# TRADE_doc — 文档索引与决策记录
+
+> 本文件由原 `CLAUDE.md` 拆分而来（原文 869 行 / 69KB，超过工作区指令预算 65536 字节会被截断）。
+> 内容为**原样搬迁**，没有改写，只在开头加了这一行说明。
+> 导航见 [CLAUDE.md](../../CLAUDE.md)；硬约束与常用命令也在那里。
+> 正文里的「见上文 / 见下文」沿用原 `CLAUDE.md` 的顺序，跨章请用下面的导航链接。
+> 上一章：[04-engineering.md](04-engineering.md)
+
+## 文档索引
+
+仓库内**没有** `memory/` 目录（早期版本引用过，已不存在）。项目知识分散在以下位置：
+
+- [README.md](../../README.md) — 面向使用者的功能与运行说明
+- [docs/superpowers/specs/](../superpowers/specs/) — 设计文档（装箱单模板升级、TC 预览优化、BL 重新设计、E2E 测试设计、Trade OS 改版、Excel 导出）
+- [docs/superpowers/plans/](../superpowers/plans/) — 对应的实施计划
+- [docs/superpowers/sdd/](../superpowers/sdd/) — 子任务执行报告
+- [docs/TRADE_doc_V2.0_产品升级与技术改造规划.md](../TRADE_doc_V2.0_产品升级与技术改造规划.md) — V2.0 改造规划（本地 + 云端双模式、AI 深度集成、技术架构）
+- [CLAUDE.md](../../CLAUDE.md) — **唯一入口**：14 条硬约束、关键坐标、命令、章节导航
+- [docs/guide/](.) — 本目录，CLAUDE.md 拆分后的五章详细内容（2026-11-30 拆分，内容原样搬迁）
+- [docs/archive/AGENTS-2026-11-legacy.md](../archive/AGENTS-2026-11-legacy.md) — 旧版 AGENTS.md 归档（38KB，已滞后，仅作历史参考）
+
+---
+
+## 决策记录
+
+| 日期 | 决策 |
+|------|------|
+| 2026-06-23 | 字段配置采用方案 A+C 混合：模板下拉 + 字段配置弹窗 |
+| 2026-06-23 | 字段粒度走细粒度，每个字段独立开关 |
+| 2026-06-23 | 排版采用方案 A（智能自动布局），不引入布局模板选择 |
+| 2026-06-23 | 功能在 `feature/field-template` 分支开发 |
+| 2026-07-03 | 建立 `forward-kit-e2e/` E2E 测试项目，83 测试全量回归 |
+| 2026-07-12 | 打印导出改用 `_exportPdf`（新窗口打印），解决 40s 打印延迟 |
+| 2026-07-12 | 修复打印取消后对话框重新弹出的竞态问题（删除 300ms 后备定时器） |
+| 2026-07-12 | 打印默认方向从横版改为竖版，添加 CSS 溢出保护 |
+| 2026-07-12 | 在 tab-bar 左侧添加「返回主页」按钮（后改为 action-bar-left 位置） |
+| 2026-07-12 | 确认变更流程：分析→方案→评估→确认→实施→更新文档 |
+| 2026-07-12 | 修复 PDF 导出顶部留白：_exportPdf padding 8mm→5mm；doExportPdf 临时重置 padding + jspdf margin 归零 |
+| 2026-07-12 | 添加打印 CSS 保护：thead header-group、tr break-inside:avoid |
+| 2026-07-12 | 为 CQ 商品表添加 colgroup 固定列宽、page-break-inside |
+| 2026-07-12 | doExportPdf 自动缩放内容至一页：测量高度→计算缩放比→动态字号缩小→html2pdf 单页导出 |
+| 2026-07-21 | 全站 Excel 导出：excel-export.js + exceljs@4.4.0，19 个页面各配 `_renderXxx` 渲染器 |
+| 2026-11-25 | README 与 CLAUDE.md 按实际代码校准（纯静态、19 页面 = 15 单证 + 4 工具、BL 已有模板系统、无测试工程） |
+| 2026-11-25 | 确认旧域名 `tradekit.treedeep.cn` 已随 `29cc46a` 下线：页面仅剩 `<!-- GoatCounter -->` 占位注释，canonical/hreflang/og:url 全部移除，域名已无法访问；README 中遗留的地址已删除 |
+| 2026-11-25 | `node_modules/` 从 git 索引中移除（此前 186 个文件被跟踪），`.gitignore` 已覆盖 |
+| 2026-11-25 | 清除开发残留：`test-excel-option-b.html`、`test-print-diagnostic.html`、`test-print-profile.js`、`test-print-profile-2.js`、`co-preview.png`；`.gitignore` 增加 `/test-*` |
+| 2026-11-26 | 体验实测发现 4 个 P0（合计与明细不一致、预览/导出旧数据、模板配置回滚、新建模板空配置），在 `fix/p0-correctness` 分支止血：合计口径统一 + 导出前自检、`renderTabs`/`switchTab` 合并并强制重渲染、内置模板只读 + `migrateTmplData` 只补缺失键、新建模板继承当前字段 + 页面内命名弹窗、模板栏与深色下拉 CSS 修复、首页「导出数据」接入 `backupTRADE_docData()` |
+| 2026-11-26 | 新增导出前自检钩子 `registerExportValidator(dt, fn)` / `confirmExportIssues(dt, data)`，PDF 与 Excel 共用；备份文件名前缀由 `tradekit_` 改为 `TRADE_doc_` |
+| 2026-11-26 | 实测报告：[docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](../TRADE_doc_体验实测与升级改造建议_2026-11-26.md)（含 P1/P2 清单与三阶段路线图） |
+| 2026-11-26 | **合计全自动化**：移除所有"手动填写合计"输入（CI 三连、PL/CPL 四连、PI 三项、TC 总金额、SLI 海运/空运合计），统一用 `totalsSummaryHtml()` 渲染只读合计块；CI 合计改为 总件数/总数量/总重量/总货值（模板键 `totals.qty` 取代 `totals.subtotal`，删除 `totals.manualOverride`）；Excel 导出的合计也改为按明细累加 |
+| 2026-11-26 | **阶段 B0 建立回归网**：63 个 Playwright 用例（冒烟 35 / 模板 12 / 合计 10 / 导出 6），`npx playwright test` 50 秒跑完。先有网再动共享层 |
+| 2026-11-26 | **修复导出 PDF 左右无页边距**：用户用 Microsoft Print to PDF 时 CSS `@page` margin 被驱动忽略（实测内容顶到纸张边缘、左右 0mm，且整页被转成描边路径、文字不可搜索）。改为左右留白由 `.print-doc{padding:0 13mm}` 提供（任何驱动都生效），上下留白交给 `@page`；页脚屏幕上走正常流、打印时 `position:fixed`；提示条明确劝阻系统虚拟打印机 |
+| 2026-11-26 | **阶段 B1 导出管线 v2**：默认改走矢量打印（`buildPrintDocument()` + `exportPdfVector()`），位图 html2pdf 降级为预览页的「图片版 PDF」按钮（由 `injectPdfExtras()` 注入，19 页未改 HTML）。实测：CI/PL/BL 各 1 页且页脚齐全，40 行明细跨 3 页时表头每页重复；同一张发票矢量 166KB vs 位图 392KB |
+| 2026-11-27 | **阶段 B2 保存反馈 + 导出前体检**：`saveDocData` 写入 `doc_meta`（版本/时间/字节/指纹）并在用户编辑后弹「已保存 HH:MM」胶囊；`visibilitychange`/`pagehide` 主动 blur 兜底保存未失焦的最后一次输入；`EXPORT_CHECKS` 按单据类型做通用体检（单号/明细/金额/日期顺序/毛净重），PDF 与 Excel 共用。测试 66→75 例 |
+| 2026-11-27 | **阶段 B3 移动端适配**：全部媒体查询集中到 common.css 末尾 `@media (max-width:640px)`；顶栏强制单行 + 面包屑省略号（原来「导出PDF」被挤成竖排）、标签栏横向滚动、操作栏两列网格、输入框 16px（iOS 聚焦不放大）、商品表/预览横向滚动、预览字段行改上下排（`.field-label` 的 145px 固定列会把值挤成一列单字）。顺带修掉 **`renderTopBar()` 不幂等**：每调一次 `renderAll()` 就多插一条顶栏（点「加载示例」/切语言/切主题都会触发） |
+| 2026-11-27 | **阶段 B4 i18n 收口**：约定「英文模式界面外壳不许有中文」。修掉面包屑（中英并排）、页面副标题（永远中文）、内置模板名（存档固定中文）、币种下拉（`USD - 美元`）、成本估算分段默认名、首页工具卡片与分组标题；`I18N.en` 里的双语串改成纯英文，中文模式的双语标签保留。测试 75→95 例 |
+| 2026-11-27 | **基础卫生小批**：① 删掉重复的 `getDocRef`（后者覆盖前者，导致 PI/CQ/成本估算导出文件名缺单号）；② 修 CI「公司」字段绑到 `shipperName` 的数据 bug；③ `enhanceA11y()` 一处给 19 页所有表单补 `aria-label`（含明细表用列名、去 `.col-label-cn` 重复）；④ 首页模板数只算自定义模板、最近文档全字段 `esc()`、相对时间中文化；⑤ 汇率 ↻ 补 `aria-label` + 「实时汇率 · 时间 · 来源」提示。测试 95→103 例 |
+| 2026-11-27 | **阶段 B5 离线可用**：ExcelJS 落到本地 `exceljs.bundle.min.js`（925KB，`ensureExcelJs()` 本地优先、CDN 兜底），实测导出的请求列表已无外网请求；汇率按源币种缓存 `fx_rates_<from>`，取不到就用缓存并提示旧汇率；`detectLangByIP()` 在 `navigator.onLine === false` 时不再发请求；新增 `sw.js`（预缓存 25 个文件）—— **只在非 localhost 注册**（否则开发/测试会读到旧缓存），本机验证用 `?sw=1`，改内容记得把 `VERSION` 加一。实测：`?sw=1` 注册后断网刷新仍能打开页面。测试 103→108 例 |
+| 2026-11-27 | **阶段 B6 模板 v2**：配置弹窗加搜索框（按字段名过滤，整段无命中则隐藏）+ 分组折叠 + 已选/总数 + 必填改 🔒；工具栏用 `tmplInjectTools()` 注入复制/重命名/导入/导出 4 个按钮（事件委托挂一次）。导出**只含自定义模板**（内置模板由代码生成，导出去再导回来只会得到同名可编辑副本）；导入按 `dt` 校验、字段按键名对齐 `defaultFields`、重名加后缀、一律 `builtIn:false`。测试 108→117 例 |
+
+Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc
