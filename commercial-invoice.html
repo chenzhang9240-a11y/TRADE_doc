@@ -189,6 +189,8 @@
 
 <script src="common.js"></script>
 <script src="orders.js"></script>
+<script src="doc-engine.js"></script>
+<script src="schema-commercial-invoice.js"></script>
 <script src="excel-export.js"></script>
 <script>
 // ===== Document Type =====
@@ -338,6 +340,31 @@ function renderForm() {
   var totalPkgs = d.items.reduce(function(s, it) { return s + (parseFloat(it.noOfPkgs) || 0); }, 0);
   var totalWeight = d.items.reduce(function(s, it) { return s + (parseFloat(it.weight) || 0); }, 0);
   var totalQty = d.items.reduce(function(s, it) { return s + (parseFloat(it.qty) || 0); }, 0);
+
+  // ===== 统一引擎试点（?engine=1）=====
+  // 只接管**表单**。下面原有的渲染代码、以及 renderPreview（导出/打印用的版式）
+  // 都不动，所以加不加这个开关，导出的东西完全一样。
+  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+    var engHtml = DOC_ENGINE.renderForm(DT, {
+      data: d, isZh: isZh, isFld: isFld, tr: tr,
+      setter: 'window._ciSet', itemSetter: 'window._ciItem',
+      addItem: 'window._ciAddItem()', removeItem: 'window._ciRemoveItem',
+      logoUpload: 'window._ciLogoUpload(event)', removeLogo: 'window._ciRemoveLogo()',
+      helpers: { labelInput: labelInput, labelInputDate: labelInputDate, labelSelect: labelSelect },
+      totals: function (doc, zh, fld) {
+        var rows = [];
+        if (fld('totals.packages')) rows.push({ label: zh ? '总件数' : 'Total Packages', value: totalPkgs > 0 ? totalPkgs.toFixed(0) : '' });
+        if (fld('totals.qty')) rows.push({ label: zh ? '总数量' : 'Total Qty', value: totalQty > 0 ? String(totalQty) : '' });
+        if (fld('totals.weight')) rows.push({ label: zh ? '总重量(kg)' : 'Total Weight (kg)', value: totalWeight > 0 ? totalWeight.toFixed(2) : '' });
+        if (fld('totals.invoiceValue')) rows.push({ label: (zh ? '总货值' : 'Total Invoice Value') + ' (' + doc.currency + ')', value: subtotal > 0 ? subtotal.toFixed(2) : '' });
+        return rows;
+      }
+    });
+    if (engHtml !== null) {
+      document.getElementById('form-container').innerHTML = engHtml;
+      return;
+    }
+  }
 
   function set(field, value) {
     data[field] = value;
