@@ -11,11 +11,12 @@
 - **19 个页面** — 15 种贸易单证（商业发票、装箱单、提单、外贸合同、报价单、形式发票、原产地证明、保险单、报关单、检验证书、熏蒸证书、受益人证明、发货人委托书、成本估算单、详细装箱单）+ 4 个实用工具（发票编号生成器、唛头生成器、汇率换算、付款条款计算器）
 - **中英双语** — 界面与单证预览均可切换
 - **自动计算** — 金额、件数、重量、CBM 随输入自动汇总
-- **模板系统** — 6 个单证页面支持多模板与逐字段显隐配置
-- **PDF 导出** — A4 版式，html2pdf.js 生成
+- **模板系统** — 6 个单证页面支持多模板与逐字段显隐配置（含字段搜索、分组折叠、模板复制/导入导出）
+- **订单主数据** — 一处录入买方、卖方、品名明细、贸易条款，再一键填进形式发票 / 商业发票 / 装箱单 / 详细装箱单 / 原产地证
+- **PDF 导出** — 默认走浏览器打印（矢量、文字可搜索），预览页另有「图片版 PDF」（html2pdf.js）
 - **Excel 导出** — 19 个页面均可导出 .xlsx
 - **历史快照** — 每次点「导出PDF」生成一条本地快照，每个单证最多保留 50 条（「打印」不产生快照）
-- **首页工作台** — 本月统计、最近打开的文档、关键词指令栏
+- **首页工作台** — 本月统计、最近打开的文档、关键词指令栏（也支持「商业发票 PO-1 1000件 3.5美元」这类描述，本地解析、不联网）
 - **数据本地** — 不注册、不上传，全部存于浏览器 localStorage
 
 ## 技术栈
@@ -24,7 +25,7 @@
 |---|---|
 | 页面 | 原生 HTML / CSS / JavaScript，无框架、无打包 |
 | PDF | `html2pdf.bundle.min.js`（随仓库分发，本地加载） |
-| Excel | `exceljs@4.4.0`（cdn.jsdelivr.net）+ 自研 `excel-export.js` |
+| Excel | `exceljs@4.4.0`（**本地 `exceljs.bundle.min.js` 优先**，CDN 仅兜底）+ 自研 `excel-export.js` |
 | 存储 | 浏览器 `localStorage` |
 
 ## 项目结构
@@ -32,6 +33,7 @@
 ```
 TRADE_doc/
 ├── index.html                     # 首页工作台（统计 + 指令栏 + 工具网格 + 最近文档）
+├── orders.html                    # 订单管理（订单主数据 + 单据包预填）
 │
 ├── commercial-invoice.html        # 商业发票      ★ 模板系统
 ├── trade-contract.html            # 外贸合同      ★ 模板系统（自定义实现）
@@ -55,10 +57,13 @@ TRADE_doc/
 ├── payment-calculator.html        # 付款条款计算器
 ├── shipping-mark.html             # 唛头生成器
 │
-├── common.js                      # 共享逻辑：i18n、主题、存储、模板系统、PDF 导出、备份恢复
+├── common.js                      # 共享逻辑：i18n、主题、存储、模板系统、PDF 导出、备份恢复、AI 指令解析
+├── orders.js                      # 订单数据层与「订单 → 单据」字段映射
 ├── common.css                     # 共享样式，含深色主题与打印样式
 ├── excel-export.js                # Excel 导出：每种单证一个渲染器
 ├── html2pdf.bundle.min.js         # PDF 生成库
+├── exceljs.bundle.min.js          # ExcelJS 本地副本（离线导出 Excel）
+├── sw.js                          # Service Worker（离线缓存，仅真实域名注册）
 │
 ├── llms.txt / llms-full.txt       # 供 LLM 抓取的项目说明
 ├── robots.txt
@@ -66,7 +71,7 @@ TRADE_doc/
 ├── docs/guide/                    # 架构 / 功能 / 导出 / 工程 / 决策 五章（CLAUDE.md 的详细版）
 ├── CLAUDE.md                      # 入口：硬约束 + 关键坐标 + 命令 + 导航
 ├── AGENTS.md                      # 指针：规则只有一份，指向 CLAUDE.md
-└── package.json                   # 仅含 @playwright/test 依赖（仓库当前无测试用例）
+└── package.json                   # 仅含 @playwright/test 依赖；测试命令见下
 ```
 
 ## 本地运行
@@ -92,11 +97,27 @@ npx serve .
 
 ## 数据说明
 
-所有数据只写入当前浏览器的 `localStorage`，键名带 `getUserId()` 前缀（形如 `user_xxx_doc_data_commercial_invoice`）。**清理浏览器数据会一并清除，且目前没有界面化的备份入口**；`common.js` 里预留了 `backupTRADE_docData()` / `restoreTRADE_docData()`，但尚未接入任何页面。
+所有数据只写入当前浏览器的 `localStorage`，键名带 `getUserId()` 前缀（形如 `user_xxx_doc_data_commercial_invoice`）。**清理浏览器数据会一并清除。**首页「快速操作 → 导出数据」可以把整个 `localStorage` 备份成 JSON（`backupTRADE_docData()`）；恢复用的 `restoreTRADE_docData()` 已在 `common.js` 里实现但尚未接入界面，需要时自行加一个 `<input type="file">` 调用即可。
+
+订单主数据单独存放在 `orders_v1` 这个键里，和各单据的 `doc_data_<类型>` 互不干扰——删掉订单不会带走已生成的单据，反过来也一样。
 
 ## 测试
 
-仓库内目前不含测试用例，`package.json` 只保留了 `@playwright/test` 依赖。早期版本的 E2E 测试工程未包含在本仓库中。
+回归网用 Playwright，共 **134 个用例**，一条命令跑完约 **160 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。
+
+```bash
+npm install          # 首次
+npm test             # 全量回归
+
+npm run test:smoke   # 只跑冒烟（页面能开、预览非空、无未捕获 JS 错误）
+npm run test:totals  # 合计联动
+npm run test:export  # Excel / PDF 导出
+npm run test:report  # 打开上一次的 HTML 报告
+```
+
+覆盖范围：19 个页面的加载与渲染、合计联动、导出管线、保存反馈、导出前体检、移动端布局、i18n、离线（断网导出 / 汇率缓存 / Service Worker）、模板 v2、无障碍、订单与单据预填、AI 指令栏解析，以及 **19 页的字段契约基线**（`tests/_schema-baseline.json`：字段 key、明细列、下拉数量任何变化都会被拦下）。
+
+> 改过任何字段后，需要跑 `node tests/_update-schema-baseline.js` 重新生成基线，并 `git diff` 确认变化就是你想改的。
 
 ## License
 
