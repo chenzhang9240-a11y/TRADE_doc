@@ -125,7 +125,11 @@ function renderList() {
 
   if (!store.orders.length) {
     h += '<div class="ord-empty">' + t('还没有订单。新建一个订单，之后开形式发票/发票/装箱单/提单时就不用重复填买方和品名了。',
-      'No orders yet. Create one, then invoices / packing lists / bills of lading can reuse it.') + '</div>';
+      'No orders yet. Create one, then invoices / packing lists / bills of lading can reuse it.')
+      + '<div style="margin-top:12px">'
+      + '<button class="btn btn-secondary btn-sm" id="ord-sample-empty">' + t('加载示例', 'Load Sample') + '</button>'
+      + '<div class="ord-meta" style="margin-top:6px">' + t('示例是一张填好的样单，可以随意改，不会自动保存', 'The sample is a filled-in draft you can edit — nothing is saved until you save')
+      + '</div></div></div>';
     return h;
   }
 
@@ -161,6 +165,7 @@ function renderEditor() {
   var h = renderNav();
   h += '<div class="ord-head"><h1>' + (o.no ? t('编辑订单', 'Edit Order') : t('新建订单', 'New Order')) + '</h1>'
     + '<span style="flex:1"></span>'
+    + '<button class="btn btn-secondary btn-sm" id="ord-sample">' + t('加载示例', 'Load Sample') + '</button>'
     + '<button class="btn btn-secondary btn-sm" id="ord-cancel">' + t('取消', 'Cancel') + '</button>'
     + '<button class="btn btn-primary btn-sm" id="ord-save">' + t('保存', 'Save') + '</button></div>';
 
@@ -256,6 +261,20 @@ function collectEditor() {
 function bind() {
   var newBtn = document.getElementById('ord-new');
   if (newBtn) newBtn.onclick = function () { editing = newOrder(); render(); };
+
+  // 加载示例：和 19 个单据页的「加载示例」同一个用法 —— 点一下把表单填满，
+  // 区别是订单这里**不自动保存**，先让人看一眼再决定（订单是主数据，误存代价更大）。
+  function doSample() {
+    var o = collectEditor();
+    if (orderHasContent(o) && !confirm(t('当前填的内容会被示例覆盖，继续？', 'Loading the sample will overwrite what you typed. Continue?'))) return;
+    editing = sampleOrder(appLang === 'zh');
+    render();
+    showToast(t('已填入示例数据，可直接改后保存', 'Sample loaded — edit and save'));
+  }
+  var sampleBtn = document.getElementById('ord-sample');
+  if (sampleBtn) sampleBtn.onclick = doSample;
+  var sampleEmpty = document.getElementById('ord-sample-empty');
+  if (sampleEmpty) sampleEmpty.onclick = function () { editing = sampleOrder(appLang === 'zh'); render(); };
 
   var cancel = document.getElementById('ord-cancel');
   if (cancel) cancel.onclick = function () { editing = null; render(); };

@@ -462,3 +462,62 @@ function applyDocToOrder(orderId, dt, docData) {
     order: order
   };
 }
+
+// ===== 示例订单（和 19 个单据页的「加载示例」对齐）=====
+// 用途：新用户点一下就能看到"一张订单该填成什么样"，
+// 也方便试单据包 / 预填 / 回写这些链路，不用手搓数据。
+// 数值刻意保持自洽：1000 × 3.50 + 500 × 2.20 = 4600.00；
+// 件数 50 + 20 = 70，毛重 820 + 310，净重 760 + 285（毛重都大于净重，
+// 否则导出体检会直接报"毛重 < 净重"，用户会以为示例是错的）。
+function sampleOrder(isZh) {
+  return newOrder({
+    no: 'PO-2026-042',
+    date: '2026-11-30',
+    buyerCompany: 'ABC Trading Co., Ltd.',
+    buyerContact: isZh ? '约翰·史密斯' : 'John Smith',
+    buyerAddress: isZh ? '美国纽约市第五大道 456 号' : '456 Fifth Avenue, New York, NY 10001, USA',
+    buyerPhone: '+1 212 555 0123',
+    buyerEmail: 'john.smith@abctrading.com',
+    buyerTaxId: 'US-EIN-123456789',
+    buyerCountry: 'United States',
+    sellerCompany: 'Ningbo Export Co., Ltd.',
+    sellerContact: isZh ? '李伟' : 'Li Wei',
+    sellerAddress: isZh ? '中国浙江省宁波市北仑区港区路 1 号' : 'No.1 Port Road, Beilun District, Ningbo, Zhejiang, China',
+    sellerPhone: '+86 574 8888 1234',
+    sellerEmail: 'li.wei@nbexport.cn',
+    sellerTaxId: '91330200XXXXXXXXXX',
+    currency: 'USD',
+    incoterm: 'FOB',
+    paymentTerms: 'T/T 30% deposit, balance against B/L copy',
+    portOfLoading: 'Ningbo',
+    portOfDischarge: 'Los Angeles',
+    countryOfOrigin: 'China',
+    destinationCountry: 'United States',
+    note: isZh ? '示例数据：一个 40HQ 柜，唛头 ABC/NYC，可直接改。' : 'Sample data: one 40HQ container, marks ABC/NYC. Edit freely.',
+    items: [
+      newOrderItem({
+        description: isZh ? '不锈钢水杯 - 500ml' : 'Stainless Steel Mug - 500ml',
+        hsCode: '7323.93', qty: '1000', unit: 'PCS', unitPrice: '3.50',
+        packages: '50', grossWeight: '820', netWeight: '760', marks: 'ABC/NYC'
+      }),
+      newOrderItem({
+        description: isZh ? '帆布袋 - 加厚' : 'Canvas Tote Bag',
+        hsCode: '4202.92', qty: '500', unit: 'PCS', unitPrice: '2.20',
+        packages: '20', grossWeight: '310', netWeight: '285', marks: 'ABC/NYC'
+      })
+    ]
+  });
+}
+
+// 编辑器里是不是已经有内容（决定加载示例要不要先确认）
+function orderHasContent(o) {
+  if (!o) return false;
+  if (o.no && o.no.trim()) return true;
+  if (o.buyerCompany && o.buyerCompany.trim()) return true;
+  if (o.sellerCompany && o.sellerCompany.trim()) return true;
+  var items = o.items || [];
+  return items.some(function (it) {
+    for (var k in it) { if (it[k] !== undefined && it[k] !== null && String(it[k]).trim() !== '') return true; }
+    return false;
+  });
+}

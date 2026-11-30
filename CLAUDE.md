@@ -59,7 +59,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（150 例，约 250 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（153 例，约 260 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组

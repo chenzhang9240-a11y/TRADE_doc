@@ -266,3 +266,65 @@ test.describe('单据包与预填', () => {
   });
 });
 
+
+test.describe('加载示例', () => {
+  test('新建订单后加载示例：字段、明细、合计都对，且不会自动保存', async ({ page }) => {
+    await page.goto('/orders.html');
+    await page.waitForTimeout(300);
+    await page.click('#ord-new');
+    await page.click('#ord-sample');
+    await page.waitForTimeout(400);
+
+    await expect(page.locator('[data-field="no"]')).toHaveValue('PO-2026-042');
+    await expect(page.locator('[data-field="buyerCompany"]')).toHaveValue('ABC Trading Co., Ltd.');
+    await expect(page.locator('[data-field="portOfLoading"]')).toHaveValue('Ningbo');
+    await expect(page.locator('#ord-items tr[data-idx]')).toHaveCount(2);
+    // 1000 × 3.50 + 500 × 2.20 = 4600
+    await expect(page.locator('#ord-total')).toContainText('4600.00');
+
+    // 示例只是填进表单，没点保存就不该落库（订单是主数据，误存代价大）
+    const before = await readOrders(page);
+    expect(before, '加载示例不应自动保存').toBeNull();
+
+    await page.click('#ord-save');
+    await page.waitForTimeout(400);
+    await expect(page.locator('.ord-row')).toHaveCount(1);
+    await expect(page.locator('.ord-row')).toContainText('PO-2026-042');
+    await expect(page.locator('.ord-row')).toContainText('4600.00');
+
+    const store = await readOrders(page);
+    expect(store.orders[0].items).toHaveLength(2);
+    expect(store.orders[0].items[0].grossWeight).toBe('820');
+  });
+
+  test('已经填了内容时，加载示例会先确认', async ({ page }) => {
+    await page.goto('/orders.html');
+    await page.waitForTimeout(300);
+    await page.click('#ord-new');
+    await fillField(page, 'no', 'MY-OWN-001');
+
+    // 取消：保留自己的输入
+    page.once('dialog', (d) => d.dismiss());
+    await page.click('#ord-sample');
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-field="no"]')).toHaveValue('MY-OWN-001');
+
+    // 确认：被示例覆盖
+    page.once('dialog', (d) => d.accept());
+    await page.click('#ord-sample');
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-field="no"]')).toHaveValue('PO-2026-042');
+  });
+
+  test('空列表就有示例入口，一点直接进编辑视图', async ({ page }) => {
+    await page.goto('/orders.html');
+    await page.waitForTimeout(300);
+    await expect(page.locator('#ord-sample-empty')).toHaveCount(1);
+    await page.click('#ord-sample-empty');
+    await page.waitForTimeout(300);
+
+    await expect(page.locator('[data-field="no"]')).toHaveValue('PO-2026-042');
+    await expect(page.locator('#ord-items tr[data-idx]')).toHaveCount(2);
+    expect(await readOrders(page), '空态入口也不该偷偷保存').toBeNull();
+  });
+});
