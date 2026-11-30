@@ -58,7 +58,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（143 例，约 195 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（145 例，约 240 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
@@ -100,7 +100,7 @@ node tests/_update-schema-baseline.js && git diff tests/_schema-baseline.json
 |---|---|
 | 2026-11-30 | **修掉 AI 指令栏那颗雷**：`handleAiGenerate()` 在 main 分支从未定义，配了 `apiKey` 按回车必抛 `TypeError`。补本地规则版（**不联网**）：解析单号/买方/数量/单价/币种/日期/港口 → 复用 `ORDER_FIELD_MAP` 写 `ai_prefill_<dt>`；明细先跑 `autoCalcItem()` 否则合计是 0。顺带修 `showAiSuggestion()` 被 `renderForm()` 冲掉（提示条从来没显示过） |
 | 2026-11-30 | **阶段 0 字段契约基线**：把 19 页的字段/明细列/下拉数量冻结成 `tests/_schema-baseline.json`，任何重构把字段弄丢立刻红。先建网再动刀 |
-| 2026-11-30 | **阶段 C1 订单主数据（1a/1b/1c 完成）**：独立 `orders_v1` key；预填走一次性 key + `?order=<id>`；反方向靠单据页来源条的「回写订单」。语义定死为「生成 = 快照」，空值不写、明细行数不一致不写。覆盖 5 种单据，提单/保险单标「待补」 |
+| 2026-11-30 | **阶段 C1 订单主数据（1a/1b/1c 完成）**：独立 `orders_v1` key；预填走一次性 key + `?order=<id>`；反方向靠单据页来源条的「回写订单」。语义定死为「生成 = 快照」，空值不写、明细行数不一致不写。覆盖 7 种单据，只剩报关单标「待补」 |
 
 更早的决策（B0–B6、P0 止血、合计自动化、PDF 页边距等）全部在 [05-decisions.md](docs/guide/05-decisions.md)。
 

@@ -29,7 +29,8 @@
 .ord-empty { padding: 28px; text-align: center; color: var(--text-muted); border: 1px dashed var(--card-border); border-radius: 8px; }
 .ord-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
 .ord-card h2 { font-size: 14px; margin: 0 0 10px; color: var(--text-secondary); }
-.ord-items { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ord-items-wrap { overflow-x: auto; }
+.ord-items { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 12px; }
 .ord-items th { text-align: left; font-weight: 600; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--card-border); }
 .ord-items td { padding: 3px 4px; }
 .ord-items input { width: 100%; }
@@ -170,12 +171,13 @@ function renderEditor() {
     + '</div></div>';
 
   h += '<div class="ord-card"><h2>' + t('商品明细', 'Items') + '</h2>'
-    + '<table class="ord-items"><thead><tr>'
-    + ['#', t('品名', 'Description'), 'HS', t('数量', 'Qty'), t('单位', 'Unit'), t('单价', 'Unit Price'), t('小计', 'Amount'), '']
+    + '<div class="ord-items-wrap"><table class="ord-items"><thead><tr>'
+    + ['#', t('品名', 'Description'), 'HS', t('数量', 'Qty'), t('单位', 'Unit'), t('单价', 'Unit Price'), t('小计', 'Amount'),
+      t('件数', 'Pkgs'), t('毛重', 'G.W.'), t('净重', 'N.W.'), t('唛头', 'Marks'), '']
       .map(function (x) { return '<th>' + x + '</th>'; }).join('')
     + '</tr></thead><tbody id="ord-items">';
   if (!o.items.length) {
-    h += '<tr class="ord-empty-row"><td colspan="8" style="color:var(--text-muted);padding:10px 4px;">'
+    h += '<tr class="ord-empty-row"><td colspan="12" style="color:var(--text-muted);padding:10px 4px;">'
       + t('还没有明细，点下面「添加一行」', 'No items yet — click "Add row" below') + '</td></tr>';
   }
   o.items.forEach(function (it, i) {
@@ -188,9 +190,13 @@ function renderEditor() {
       + '<td><input class="input-field" data-item="unit" value="' + esc2(it.unit) + '"></td>'
       + '<td><input class="input-field" data-item="unitPrice" type="number" step="0.0001" value="' + esc2(it.unitPrice) + '"></td>'
       + '<td class="ord-amount" data-amount>' + amount.toFixed(2) + '</td>'
+      + '<td><input class="input-field" data-item="packages" type="number" step="1" value="' + esc2(it.packages) + '"></td>'
+      + '<td><input class="input-field" data-item="grossWeight" type="number" step="0.01" value="' + esc2(it.grossWeight) + '"></td>'
+      + '<td><input class="input-field" data-item="netWeight" type="number" step="0.01" value="' + esc2(it.netWeight) + '"></td>'
+      + '<td><input class="input-field" data-item="marks" value="' + esc2(it.marks) + '"></td>'
       + '<td><button class="btn btn-danger btn-sm" data-act="del-item">×</button></td></tr>';
   });
-  h += '</tbody></table>'
+  h += '</tbody></table></div>'
     + '<div class="ord-total">' + t('合计', 'Total') + ': <strong id="ord-total">' + esc2(money(orderTotals(o).amount, o.currency)) + '</strong></div>'
     + '<button class="btn btn-secondary btn-sm" id="ord-add-item" style="margin-top:10px">+ ' + t('添加一行', 'Add row') + '</button>'
     + '</div>';

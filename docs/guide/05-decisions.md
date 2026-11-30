@@ -61,5 +61,6 @@
 | 2026-11-30 | **删掉 4 份未入库的 V2.0 规划稿**（产品规划、V2.0 修订版、两份评审报告，共 122KB，一直挂在 untracked 状态）：内容与 `docs/guide/` 重叠、且都在讲另一套阶段划分，留着只会和现行路线打架。现行路线以 `docs/guide/04-engineering.md` 与本文决策表为准 |
 | 2026-11-30 | **阶段 C1c 订单回写**：定下「生成 = 快照」语义——单据是订单的副本，订单之后改动不倒灌；反方向靠人点「回写订单」（`applyDocToOrder()`）。两条保守规则：空值不写、明细行数不一致不写。单据页顶部加来源条（`injectOrderBar()`，幂等注入）。19 个单据页补引 `orders.js`。测试 134→141 例 |
 | 2026-11-30 | **修「点回写订单提示订单模块没加载」**：根因是页面缓存了改版前的 HTML（没有 `<script src=orders.js>`），而 `common.js` 已经是新的——典型的新旧资源混搭。两层修法：① `writeBackToOrder()` 发现 `applyDocToOrder` 缺失时**自动补加载 orders.js 再重试**，失败才提示 Ctrl+F5；② localhost 不带 `?sw=1` 时**主动反注册残留的 Service Worker**，避免一次离线实验把开发环境长期钉在旧缓存上。测试 141→143 例 |
+| 2026-11-30 | **阶段 C1d 补提单/保险单映射**：`ORDER_FIELD_MAP` 覆盖到 7 种单据（只剩报关单待补）。踩到两个语义坑：提单的 `shipperName` 是公司名（和发票里 `shipperCompany`/`shipperName` 分工相反）、`shippedOnBoardDate` 是装船日期不是下单日期（故不映射）。保单金额不代算 CIF 110%。顺带补上订单明细缺的**件数/毛重/净重/唛头**四列——否则映射指向的字段永远填不进去。测试 143→145 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

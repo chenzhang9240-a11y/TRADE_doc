@@ -188,6 +188,35 @@ var ORDER_FIELD_MAP = {
       portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge', invoiceNo: 'no', dateOfExport: 'date'
     },
     items: { description: 'description', hsCode: 'hsCode', quantity: 'qty', numberOfPkgs: 'packages', grossWeight: 'grossWeight', marks: 'marks' }
+  },
+  bill_of_lading: {
+    // 注意：提单的 shipperName 是**公司名**、shipperContact 才是联系人 ——
+    // 和商业发票里 shipperCompany/shipperName 的分工正好相反，照抄会把人名填进公司栏。
+    fields: {
+      shipperName: 'sellerCompany', shipperContact: 'sellerContact', shipperAddress: 'sellerAddress',
+      shipperPhone: 'sellerPhone', shipperEmail: 'sellerEmail',
+      consigneeName: 'buyerCompany', consigneeContact: 'buyerContact', consigneeAddress: 'buyerAddress',
+      consigneePhone: 'buyerPhone', consigneeEmail: 'buyerEmail',
+      // 通知方默认同收货人（实务里最常见），不是就手动改
+      notifyPartyName: 'buyerCompany', notifyPartyContact: 'buyerContact', notifyPartyAddress: 'buyerAddress',
+      notifyPartyPhone: 'buyerPhone', notifyPartyEmail: 'buyerEmail',
+      contractNo: 'no', portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge'
+    },
+    // 船名/航次/装船日期/正本份数不映射：订单里没有对应信息，宁可留空让用户填，
+    // 也不能把"下单日期"当成"装船日期"写进提单（这两个日子在法律上不是一回事）。
+    items: { description: 'description', numberOfPkgs: 'packages', grossWeight: 'grossWeight', marks: 'marks' }
+  },
+  insurance_policy: {
+    // 被保险人是买方、受益人是卖方（CIF 下的常见配置）。
+    // 保单金额**不代算**：CIF 110% 是惯例但各家合同不同，宁可留空让导出的
+    // 「保单金额为空」体检提醒一下，也不要替用户编一个数。
+    fields: {
+      insuredName: 'buyerCompany', insuredAddress: 'buyerAddress',
+      beneficiaryName: 'sellerCompany', beneficiaryAddress: 'sellerAddress',
+      invoiceNo: 'no', contractNo: 'no', currency: 'currency',
+      voyageFrom: 'portOfLoading', voyageTo: 'portOfDischarge', dateOfInsurance: 'date'
+    },
+    items: { description: 'description', quantity: 'qty', numberOfPkgs: 'packages', marks: 'marks', hsCode: 'hsCode' }
   }
 };
 
