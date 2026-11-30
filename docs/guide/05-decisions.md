@@ -59,5 +59,6 @@
 | 2026-11-27 | **阶段 B6 模板 v2**：配置弹窗加搜索框（按字段名过滤，整段无命中则隐藏）+ 分组折叠 + 已选/总数 + 必填改 🔒；工具栏用 `tmplInjectTools()` 注入复制/重命名/导入/导出 4 个按钮（事件委托挂一次）。导出**只含自定义模板**（内置模板由代码生成，导出去再导回来只会得到同名可编辑副本）；导入按 `dt` 校验、字段按键名对齐 `defaultFields`、重名加后缀、一律 `builtIn:false`。测试 108→117 例 |
 | 2026-11-30 | **修 AI 指令栏那颗雷**：`handleAiGenerate()` 在 main 分支从未定义，配了 `apiKey` 按回车必抛 `TypeError`。补上本地规则版（不联网）：`aiParseOrderDraft()` 解析单号/买方/数量/单价/币种/日期/港口，复用 `ORDER_FIELD_MAP` 写 `ai_prefill_<dt>`，明细先跑 `autoCalcItem()` 保证合计不为 0。顺带修 `showAiSuggestion()` 被 `renderForm()` 冲掉（提示条从来没显示过）。测试 129→134 例 |
 | 2026-11-30 | **删掉 4 份未入库的 V2.0 规划稿**（产品规划、V2.0 修订版、两份评审报告，共 122KB，一直挂在 untracked 状态）：内容与 `docs/guide/` 重叠、且都在讲另一套阶段划分，留着只会和现行路线打架。现行路线以 `docs/guide/04-engineering.md` 与本文决策表为准 |
+| 2026-11-30 | **阶段 C1c 订单回写**：定下「生成 = 快照」语义——单据是订单的副本，订单之后改动不倒灌；反方向靠人点「回写订单」（`applyDocToOrder()`）。两条保守规则：空值不写、明细行数不一致不写。单据页顶部加来源条（`injectOrderBar()`，幂等注入）。19 个单据页补引 `orders.js`。测试 134→141 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

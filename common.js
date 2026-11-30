@@ -359,6 +359,11 @@ function applyOrderPrefill() {
 
     saveDocData(DT, data);
     localStorage.removeItem(key);            // 一次性消费，刷新不会重复覆盖
+    // 记下"这张单据是从哪张订单生成的"，顶部来源条和「回写订单」靠它
+    data._orderId = p.orderId;
+    data._orderNo = p.orderNo || '';
+    data._orderAt = Date.now();
+    saveDocData(DT, data);
     if (typeof renderAll === 'function') renderAll();
     if (typeof showToast === 'function') {
       showToast((getLang() === 'zh' ? '已按订单 ' : 'Prefilled from order ') + (p.orderNo || '') + (getLang() === 'zh' ? ' 填入，请核对后保存' : ' — please review'));
@@ -369,6 +374,83 @@ function applyOrderPrefill() {
 }
 
 window.addEventListener('load', applyOrderPrefill);
+
+// ===== 订单来源条 + 回写（阶段 C · 1c）=====
+// 语义：生成 = 快照。用订单填出来的单据是副本，订单之后怎么改都不影响它；
+// 要把单据里的改动带回订单，必须由人点「回写订单」——没有自动同步。
+function injectOrderBar() {
+  if (typeof DT === 'undefined' || typeof data === 'undefined' || !data || !data._orderId) {
+    var stale = document.getElementById('order-bar');
+    if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+    return;
+  }
+  var anchor = document.getElementById('form-container');
+  if (!anchor || !anchor.parentNode) return;
+
+  var isZh = getLang() === 'zh';
+  var bar = document.getElementById('order-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'order-bar';
+    bar.className = 'order-bar';
+    anchor.parentNode.insertBefore(bar, anchor);
+  }
+  var when = data._orderAt ? new Date(data._orderAt).toLocaleDateString() : '';
+  var synced = data._orderSyncedAt
+    ? (isZh ? ' · 已回写 ' + new Date(data._orderSyncedAt).toLocaleDateString() : ' · synced ' + new Date(data._orderSyncedAt).toLocaleDateString())
+    : '';
+  bar.innerHTML = '<span class="order-bar-text">\ud83d\udcd1 '
+    + (isZh ? '来自订单 <b>' : 'From order <b>') + esc(data._orderNo || data._orderId) + '</b>'
+    + (when ? (isZh ? '（' + when + ' 生成）' : ' (' + when + ')') : '') + esc(synced) + '</span>'
+    + '<span class="order-bar-actions">'
+    + '<button type="button" class="btn btn-secondary btn-sm" data-order-sync>' + (isZh ? '回写订单' : 'Write back') + '</button>'
+    + '<button type="button" class="btn btn-secondary btn-sm" data-order-detach>' + (isZh ? '解除关联' : 'Detach') + '</button>'
+    + '</span>';
+  var syncBtn = bar.querySelector('[data-order-sync]');
+  if (syncBtn) syncBtn.onclick = writeBackToOrder;
+  var detachBtn = bar.querySelector('[data-order-detach]');
+  if (detachBtn) detachBtn.onclick = detachOrderFromDoc;
+}
+
+function writeBackToOrder() {
+  if (typeof DT === 'undefined' || !data || !data._orderId) return;
+  var isZh = getLang() === 'zh';
+  if (typeof applyDocToOrder !== 'function') {
+    showToast(isZh ? '订单模块没加载，无法回写' : 'Order module not loaded', 'warn');
+    return;
+  }
+  var r = applyDocToOrder(data._orderId, DT, data);
+  if (r.missing) { showToast(isZh ? '这张订单已被删除，关联已失效' : 'That order was deleted', 'warn'); return; }
+  if (r.noMap) { showToast(isZh ? '这种单据还没有做字段映射' : 'No field mapping for this document type', 'warn'); return; }
+
+  var n = r.updated.length + (r.itemsSynced ? 1 : 0);
+  if (!n) {
+    showToast(isZh ? '没有需要回写的改动' : 'Nothing to write back');
+  } else {
+    data._orderSyncedAt = Date.now();
+    saveDocData(DT, data);
+    showToast((isZh ? '已回写订单 ' : 'Written back to ')
+      + (data._orderNo || '') + (isZh ? '：' : ': ')
+      + r.updated.length + (isZh ? ' 个字段' : ' fields')
+      + (r.itemsSynced ? (isZh ? ' + 明细' : ' + items') : ''));
+  }
+  if (r.itemsSkipped) {
+    console.info('[TRADE_doc] 明细行数与订单不一致（单据 ' + r.itemsSkipped + ' 行），明细未回写');
+  }
+  renderAll();
+}
+
+function detachOrderFromDoc() {
+  if (!data || !data._orderId) return;
+  var isZh = getLang() === 'zh';
+  delete data._orderId;
+  delete data._orderNo;
+  delete data._orderAt;
+  delete data._orderSyncedAt;
+  saveDocData(DT, data);
+  renderAll();
+  showToast(isZh ? '已解除关联，这张单据不再挂到订单上' : 'Detached from order');
+}
 
 // Async IP-based language detection (called once per session)
 function detectLangByIP() {
@@ -1716,6 +1798,8 @@ function renderAll() {
   // 预览页操作栏补「图片版 PDF」入口（幂等，重复调用不会叠按钮）
   injectPdfExtras();
   injectHistoryMeta();
+  // 订单来源条（幂等；不是从订单生成的就移除）
+  injectOrderBar();
   // 表单渲染完再补无障碍标签（明细表的表头此刻才拿得到）
   enhanceA11y();
 }

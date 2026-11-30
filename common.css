@@ -1118,6 +1118,23 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
    19 页共用这一段，页面自己不用写媒体查询。
    原则：顶栏/标签/按钮不许被挤成竖排，输入框 16px（iOS 聚焦不放大），
    商品表横向滚动而不是把列压成豆腐块。 */
+/* 订单来源条（阶段 C · 1c）：单据是从订单填出来的才有，不是就当它不存在 */
+.order-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(124, 58, 237, .28);
+  background: rgba(124, 58, 237, .06);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.order-bar-text b { color: var(--text-primary); }
+.order-bar-actions { display: flex; gap: 6px; flex-shrink: 0; }
 @media (max-width: 640px) {
   /* 顶栏：横向单行 + 面包屑省略号截断 */
   .global-nav { padding: 0 12px; gap: 6px; }
@@ -1168,6 +1185,9 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
   .invoice-preview .field-label { min-width: 0; }
   .invoice-preview .field-value { word-break: break-word; }
   .save-chip { top: 58px; right: 10px; font-size: 12px; }
+  .order-bar { align-items: flex-start; }
+  .order-bar-actions { width: 100%; }
+  .order-bar-actions .btn { flex: 1; }
 
   /* 首页 */
   .container { padding: 18px 13px 40px; }

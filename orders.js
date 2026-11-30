@@ -228,3 +228,57 @@ function startOrderDoc(order, dt, page) {
   location.href = page + '?order=' + encodeURIComponent(order.id);
   return true;
 }
+
+// ===== 单据 → 订单回写（阶段 C · 1c）=====
+// 语义（产品决定，写在 CLAUDE.md 硬约束里）：
+//   生成 = 快照。用订单填出来的单据是一份副本，订单之后怎么改都不影响它；
+//   反过来要把单据里的改动带回订单，必须由人点「回写订单」，没有自动同步。
+// 两个刻意的保守规则：
+//   1) 空值一律不写 —— 回写是补充订单主数据，不是用一张没填完的单据去清空它；
+//   2) 明细只在行数一致时按序号回写 —— 行数不同说明结构已经变了，
+//      按序号硬套会把货物品名和数量错位，这种宁可不动。
+function applyDocToOrder(orderId, dt, docData) {
+  var order = getOrder(orderId);
+  if (!order) return { missing: true };
+  var map = ORDER_FIELD_MAP[dt];
+  if (!map || !docData) return { noMap: true };
+
+  var updated = [], blanks = 0, unchanged = 0;
+  for (var docKey in map.fields) {
+    var orderKey = map.fields[docKey];
+    var v = docData[docKey];
+    if (v === undefined || v === null || String(v).trim() === '') { blanks++; continue; }
+    if (String(order[orderKey] === undefined ? '' : order[orderKey]) === String(v)) { unchanged++; continue; }
+    order[orderKey] = v;
+    updated.push(orderKey);
+  }
+
+  var docItems = docData.items || [];
+  var orderItems = order.items || [];
+  var itemsSynced = false, itemsSkipped = 0;
+  if (docItems.length && docItems.length === orderItems.length) {
+    docItems.forEach(function (di, i) {
+      var oi = orderItems[i];
+      for (var docKey2 in map.items) {
+        var ok = map.items[docKey2];
+        var iv = di[docKey2];
+        if (iv === undefined || iv === null || String(iv).trim() === '') continue;
+        if (String(oi[ok] === undefined ? '' : oi[ok]) === String(iv)) continue;
+        oi[ok] = iv;
+        itemsSynced = true;
+      }
+    });
+  } else if (docItems.length) {
+    itemsSkipped = docItems.length;   // 行数不一致，整块明细不回写
+  }
+
+  if (updated.length || itemsSynced) upsertOrder(order);
+  return {
+    updated: updated,
+    itemsSynced: itemsSynced,
+    itemsSkipped: itemsSkipped,
+    blanks: blanks,
+    unchanged: unchanged,
+    order: order
+  };
+}

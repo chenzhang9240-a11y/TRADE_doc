@@ -26,6 +26,7 @@
 | 12 | **订单数据用独立 key `orders_v1`，绝不写 `doc_data_<dt>`** | 污染各页面存档，删除订单也会带走单据数据 |
 | 13 | **`getDocRef` 全站只能有一份**（历史上有过两份，后者覆盖前者） | 形式发票/报价单/成本估算的导出文件名丢单号 |
 | 14 | **改任何字段必须更新字段契约基线**：`node tests/_update-schema-baseline.js`，并 `git diff` 确认变化就是你想改的 | 基线红是提醒不是噪音；绕过它等于拆掉安全网 |
+| 15 | **订单与单据是「生成 = 快照」**：不写自动同步；回写只能由人点，且**空值不写、明细行数不一致整块不写** | 自动化会用一张没填完的单据清空订单主数据，或把品名和数量错位 |
 
 ---
 
@@ -57,7 +58,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（134 例，约 160 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（141 例，约 185 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
@@ -99,7 +100,7 @@ node tests/_update-schema-baseline.js && git diff tests/_schema-baseline.json
 |---|---|
 | 2026-11-30 | **修掉 AI 指令栏那颗雷**：`handleAiGenerate()` 在 main 分支从未定义，配了 `apiKey` 按回车必抛 `TypeError`。补本地规则版（**不联网**）：解析单号/买方/数量/单价/币种/日期/港口 → 复用 `ORDER_FIELD_MAP` 写 `ai_prefill_<dt>`；明细先跑 `autoCalcItem()` 否则合计是 0。顺带修 `showAiSuggestion()` 被 `renderForm()` 冲掉（提示条从来没显示过） |
 | 2026-11-30 | **阶段 0 字段契约基线**：把 19 页的字段/明细列/下拉数量冻结成 `tests/_schema-baseline.json`，任何重构把字段弄丢立刻红。先建网再动刀 |
-| 2026-11-30 | **阶段 C1 订单主数据**：独立 `orders_v1` key + `orders.html`；预填走一次性 key + `?order=<id>`，由 `common.js` 统一消费，**19 个页面一行没改**。已覆盖 5 种单据，提单/保险单标「待补」不瞎填 |
+| 2026-11-30 | **阶段 C1 订单主数据（1a/1b/1c 完成）**：独立 `orders_v1` key；预填走一次性 key + `?order=<id>`；反方向靠单据页来源条的「回写订单」。语义定死为「生成 = 快照」，空值不写、明细行数不一致不写。覆盖 5 种单据，提单/保险单标「待补」 |
 
 更早的决策（B0–B6、P0 止血、合计自动化、PDF 页边距等）全部在 [05-decisions.md](docs/guide/05-decisions.md)。
 
