@@ -149,3 +149,16 @@ test.describe('离线可用', () => {
     await expect(page.locator('.tab-btn')).toHaveCount(3);
   });
 });
+
+test('本机残留的 SW 会被自动清掉（一次 ?sw=1 实验不该长期污染开发环境）', async ({ page }) => {
+  await page.goto('/index.html?sw=1');
+  await page.waitForTimeout(1500);
+  const before = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+  expect(before, '?sw=1 应该注册成功').toBeGreaterThan(0);
+
+  // 之后普通访问（不带 ?sw=1）应把它清掉，否则开发时一直读到旧缓存
+  await page.goto('/index.html');
+  await page.waitForTimeout(1500);
+  const after = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+  expect(after, '本机不带 ?sw=1 时应自我清理').toBe(0);
+});

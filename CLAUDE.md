@@ -22,7 +22,7 @@
 | 8 | **英文模式下界面外壳零中文**；只允许 `EN/中文`、`中文/English`、`Switch to 中文` 三个白名单 | `tests/i18n.spec.js` 直接红 |
 | 9 | **内置模板（`builtIn:true`）只读**；`migrateTmplData` 只补缺失键、不覆盖已有值 | 用户以为保存成功，刷新回滚 |
 | 10 | **模板配置弹窗的搜索/折叠只改 class，不重绘 DOM** | `tmplSaveFromModal` 读 DOM，重绘把用户勾选丢了 |
-| 11 | **Service Worker 只在非 localhost 注册**；改站点内容必须把 `sw.js` 的 `VERSION` 加一 | 开发/测试读到旧缓存；线上用户看到旧页面 |
+| 11 | **Service Worker 只在非 localhost 注册**，且 localhost 不带 `?sw=1` 时**主动反注册残留 SW**；改站点内容必须把 `sw.js` 的 `VERSION` 加一 | 一次 `?sw=1` 离线实验会把开发机长期钉在旧缓存上（现象：页面有新按钮，点了却说模块没加载）；线上用户看到旧页面 |
 | 12 | **订单数据用独立 key `orders_v1`，绝不写 `doc_data_<dt>`** | 污染各页面存档，删除订单也会带走单据数据 |
 | 13 | **`getDocRef` 全站只能有一份**（历史上有过两份，后者覆盖前者） | 形式发票/报价单/成本估算的导出文件名丢单号 |
 | 14 | **改任何字段必须更新字段契约基线**：`node tests/_update-schema-baseline.js`，并 `git diff` 确认变化就是你想改的 | 基线红是提醒不是噪音；绕过它等于拆掉安全网 |
@@ -58,7 +58,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（141 例，约 185 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（143 例，约 195 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组

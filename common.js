@@ -316,7 +316,17 @@ function getLang() {
   var host = location.hostname;
   var isLocal = host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '';
   var force = /[?&]sw=1\b/.test(location.search);
-  if (isLocal && !force) return;
+  if (isLocal && !force) {
+    // 本机不注册。但如果之前在 localhost 用 ?sw=1 试过离线，会残留一个 SW，
+    // 之后每次打开都读到旧缓存 —— 现象是"页面里有新按钮，点下去却报模块没加载"。
+    // 这里主动清掉，免得开发机被自己的一次离线实验长期污染。
+    if (navigator.serviceWorker.getRegistrations) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { r.unregister(); });
+      }).catch(function () { /* 忽略 */ });
+    }
+    return;
+  }
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js').catch(function (e) {
       console.warn('[TRADE_doc] Service Worker 注册失败:', e && e.message);
@@ -412,11 +422,29 @@ function injectOrderBar() {
   if (detachBtn) detachBtn.onclick = detachOrderFromDoc;
 }
 
+// 旧页面可能没引 orders.js（改版前缓存下来的 HTML 就是这样），
+// 与其让用户看到"模块没加载"这种死路，不如补一次脚本再重试。
+var _ordersModuleLoading = false;
+function ensureOrdersModule(cb) {
+  if (typeof applyDocToOrder === 'function') { cb(true); return; }
+  if (_ordersModuleLoading) { cb(false); return; }
+  _ordersModuleLoading = true;
+  var s = document.createElement('script');
+  s.src = 'orders.js';
+  s.onload = function () { _ordersModuleLoading = false; cb(typeof applyDocToOrder === 'function'); };
+  s.onerror = function () { _ordersModuleLoading = false; cb(false); };
+  document.head.appendChild(s);
+}
+
 function writeBackToOrder() {
   if (typeof DT === 'undefined' || !data || !data._orderId) return;
   var isZh = getLang() === 'zh';
   if (typeof applyDocToOrder !== 'function') {
-    showToast(isZh ? '订单模块没加载，无法回写' : 'Order module not loaded', 'warn');
+    // 自愈：补加载 orders.js 再重试一次
+    ensureOrdersModule(function (ok) {
+      if (ok) { writeBackToOrder(); return; }
+      showToast(isZh ? '订单模块加载失败，请刷新页面（Ctrl+F5）' : 'Order module failed to load — please reload (Ctrl+F5)', 'warn');
+    });
     return;
   }
   var r = applyDocToOrder(data._orderId, DT, data);

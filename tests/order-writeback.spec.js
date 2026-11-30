@@ -139,3 +139,63 @@ test.describe('订单回写', () => {
     await expect(page.locator('#order-bar')).toHaveCount(0);
   });
 });
+
+test.describe('订单模块缺失时的自愈', () => {
+  test('旧页面（没引 orders.js）点回写不会走进死路', async ({ page, browser }) => {
+    const BASE = 'http://127.0.0.1:8123';
+
+    // 先在正常上下文里造一张订单，拿到它的预填包
+    const ctxA = await browser.newContext({ locale: 'zh-CN' });
+    const pA = await ctxA.newPage();
+    await pA.goto(BASE + '/orders.html');
+    await pA.click('#ord-new');
+    await pA.locator('[data-field="no"]').fill('PO-OLD');
+    await pA.locator('[data-field="buyerCompany"]').fill('ABC');
+    await pA.locator('[data-field="buyerAddress"]').fill('原始地址');
+    await pA.click('#ord-save');
+    await pA.waitForTimeout(300);
+    const seed = await pA.evaluate(() => {
+      const o = loadOrders().orders[0];
+      const p = buildOrderPrefill(o, 'commercial_invoice');
+      return {
+        orders: localStorage.getItem(userKey('orders_v1')),
+        prefill: JSON.stringify({ orderId: o.id, orderNo: o.no, fields: p.fields, items: p.items })
+      };
+    });
+    const orderId = JSON.parse(seed.prefill).orderId;
+    await ctxA.close();
+
+    // 新上下文：从加载起就屏蔽 orders.js，模拟改版前缓存的旧页面
+    await page.context().route('**/orders.js', (r) => r.abort());
+    await page.goto(BASE + '/commercial-invoice.html');
+    await page.evaluate(([orders, prefill]) => {
+      localStorage.setItem(userKey('orders_v1'), orders);
+      localStorage.setItem(userKey('order_prefill_commercial_invoice'), prefill);
+    }, [seed.orders, seed.prefill]);
+    await page.goto(BASE + '/commercial-invoice.html?order=' + orderId);
+    await page.waitForTimeout(900);
+
+    // 来源条和绑定都在，但模块确实没加载
+    await expect(page.locator('#order-bar')).toHaveCount(1);
+    expect(await page.evaluate(() => typeof applyDocToOrder)).toBe('undefined');
+
+    await page.evaluate(() => { data.consigneeAddress = '自愈后的地址'; saveDocData(DT, data); });
+
+    // 第一次点：加载不到，给出可操作的提示（不是"模块没加载"这种死路）
+    await page.click('#order-bar [data-order-sync]');
+    await page.waitForTimeout(900);
+    const chip = await page.locator('#save-chip').textContent();
+    expect(chip).toMatch(/加载失败|reload/);
+
+    // 放开之后：自动补脚本、重试、真的写回去了
+    await page.context().unroute('**/orders.js');
+    await page.click('#order-bar [data-order-sync]');
+    await page.waitForTimeout(1600);
+    const r = await page.evaluate(() => ({
+      loaded: typeof applyDocToOrder === 'function',
+      addr: JSON.parse(localStorage.getItem(userKey('orders_v1'))).orders[0].buyerAddress
+    }));
+    expect(r.loaded).toBe(true);
+    expect(r.addr).toBe('自愈后的地址');
+  });
+});
