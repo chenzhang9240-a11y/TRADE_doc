@@ -14,7 +14,7 @@
 - [docs/superpowers/specs/](../superpowers/specs/) — 设计文档（装箱单模板升级、TC 预览优化、BL 重新设计、E2E 测试设计、Trade OS 改版、Excel 导出）
 - [docs/superpowers/plans/](../superpowers/plans/) — 对应的实施计划
 - [docs/superpowers/sdd/](../superpowers/sdd/) — 子任务执行报告
-- [docs/TRADE_doc_V2.0_产品升级与技术改造规划.md](../TRADE_doc_V2.0_产品升级与技术改造规划.md) — V2.0 改造规划（本地 + 云端双模式、AI 深度集成、技术架构）
+- [docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](../TRADE_doc_体验实测与升级改造建议_2026-11-26.md) — 2026-11-26 的体验实测报告（P1/P2 清单与三阶段路线图）
 - [CLAUDE.md](../../CLAUDE.md) — **唯一入口**：14 条硬约束、关键坐标、命令、章节导航
 - [docs/guide/](.) — 本目录，CLAUDE.md 拆分后的五章详细内容（2026-11-30 拆分，内容原样搬迁）
 - [docs/archive/AGENTS-2026-11-legacy.md](../archive/AGENTS-2026-11-legacy.md) — 旧版 AGENTS.md 归档（38KB，已滞后，仅作历史参考）
@@ -58,5 +58,6 @@
 | 2026-11-27 | **阶段 B5 离线可用**：ExcelJS 落到本地 `exceljs.bundle.min.js`（925KB，`ensureExcelJs()` 本地优先、CDN 兜底），实测导出的请求列表已无外网请求；汇率按源币种缓存 `fx_rates_<from>`，取不到就用缓存并提示旧汇率；`detectLangByIP()` 在 `navigator.onLine === false` 时不再发请求；新增 `sw.js`（预缓存 25 个文件）—— **只在非 localhost 注册**（否则开发/测试会读到旧缓存），本机验证用 `?sw=1`，改内容记得把 `VERSION` 加一。实测：`?sw=1` 注册后断网刷新仍能打开页面。测试 103→108 例 |
 | 2026-11-27 | **阶段 B6 模板 v2**：配置弹窗加搜索框（按字段名过滤，整段无命中则隐藏）+ 分组折叠 + 已选/总数 + 必填改 🔒；工具栏用 `tmplInjectTools()` 注入复制/重命名/导入/导出 4 个按钮（事件委托挂一次）。导出**只含自定义模板**（内置模板由代码生成，导出去再导回来只会得到同名可编辑副本）；导入按 `dt` 校验、字段按键名对齐 `defaultFields`、重名加后缀、一律 `builtIn:false`。测试 108→117 例 |
 | 2026-11-30 | **修 AI 指令栏那颗雷**：`handleAiGenerate()` 在 main 分支从未定义，配了 `apiKey` 按回车必抛 `TypeError`。补上本地规则版（不联网）：`aiParseOrderDraft()` 解析单号/买方/数量/单价/币种/日期/港口，复用 `ORDER_FIELD_MAP` 写 `ai_prefill_<dt>`，明细先跑 `autoCalcItem()` 保证合计不为 0。顺带修 `showAiSuggestion()` 被 `renderForm()` 冲掉（提示条从来没显示过）。测试 129→134 例 |
+| 2026-11-30 | **删掉 4 份未入库的 V2.0 规划稿**（产品规划、V2.0 修订版、两份评审报告，共 122KB，一直挂在 untracked 状态）：内容与 `docs/guide/` 重叠、且都在讲另一套阶段划分，留着只会和现行路线打架。现行路线以 `docs/guide/04-engineering.md` 与本文决策表为准 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

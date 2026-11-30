@@ -68,7 +68,8 @@ TRADE_doc/
 ├── package.json / package-lock.json   #   仅含 @playwright/test 依赖，无构建脚本
 ├── .gitignore
 ├── docs/superpowers/                  #   specs/ 设计文档、plans/ 实施计划、sdd/ 任务报告
-├── docs/TRADE_doc_V2.0_产品升级与技术改造规划.md  # V2.0 改造规划
+├── docs/guide/                        #   本目录：CLAUDE.md 拆分后的五章
+├── docs/archive/                      #   旧 AGENTS.md 归档
 └── node_modules/                      #   未跟踪（已加入 .gitignore，勿提交）
 ```
 
