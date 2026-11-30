@@ -10,7 +10,7 @@
 
 **所有单证的合计一律由明细自动汇总，页面上不再有"手动填写合计"的输入框。**
 
-- 统一渲染器：`totalsSummaryHtml(rows, title)`（common.js）。`rows = [{label, value}, ...]`，空值显示 `—`，返回 `<div class="totals-summary">` 只读块。新页面/Section 直接调用它，不要再手写合计 HTML。
+- 统一渲染器：`totalsSummaryHtml(rows, title)`（common.js）。单据**预览**里的合计用表格内的 `tr.total-row`（列对齐、跟着表格分页），写法参考商业发票。`rows = [{label, value}, ...]`，空值显示 `—`，返回 `<div class="totals-summary">` 只读块。新页面/Section 直接调用它，不要再手写合计 HTML。
 - 各单证的合计来源：
 
 | 单证 | 合计计算位置 | 备注 |
@@ -18,7 +18,7 @@
 | commercial_invoice | `renderForm()` 内 reduce items | 四格：总件数 / 总数量 / 总重量 / 总货值；模板键 `totals.packages` / `totals.qty` / `totals.weight` / `totals.invoiceValue` |
 | packing_list | `plTotalsHtml()` / `renderPlTotals()` | `_plItem` 只刷合计块，不重绘整表（保焦点） |
 | commercial_packing_list | `renderForm()` 内 reduce items | `_plItem` 里 renderForm，合计随之刷新 |
-| proforma_invoice | `renderForm()` 内 reduce items | 总数量 / 总金额 |
+| proforma_invoice | `piTotals()`（表单与预览共用） | 总数量 / 总金额；预览的明细表末尾有 `total-row` |
 | customs_declaration | `renderForm()` 内 reduce items | 总数量 / 总价值；`autoCalcItem` 支持 `quantity×unitPrice → totalAmount` |
 | trade_contract | `autoCalcTC()` → `data.totalAmount` | init / 每次明细变更 / 加载示例都会重算 |
 | commercial_quotation | `autoCalcCQ()` → `data.subtotal/grandTotal` | 同上 |

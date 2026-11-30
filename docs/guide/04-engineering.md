@@ -84,7 +84,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（153 例，约 260 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（156 例，约 265 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
 
@@ -92,7 +92,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：153 个 Playwright 用例，跑一遍约 260 秒。**
+**已有自动化回归网：156 个 Playwright 用例，跑一遍约 265 秒。**
 
 ```bash
 npx playwright test                 # 全量

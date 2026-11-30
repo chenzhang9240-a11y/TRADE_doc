@@ -1261,9 +1261,37 @@ function _renderProformaInvoice(wb, data) {
     { field:'unitPrice', align:'right', numFmt:'#,##0.00' }, { field:'totalAmount', align:'right', numFmt:'#,##0.00' }
   ];
   var PI_HEADERS = ['#\n项号','ITEM NO.\n编号','DESCRIPTION\n货品描述','HS CODE\nHS编码','QTY\n数量','UNIT\n单位','UNIT PRICE\n单价','AMOUNT\n金额'];
-  R = _excTableHeader(ws, R, PI_HEADERS);
-  (d.items||[]).forEach(function(it, idx) { R = _excDataRow(ws, R, PI_COL_DEFS, it, idx); });
-  _excSetPage(ws);
+var piQty = 0, piAmt = 0;
+R = _excTableHeader(ws, R, PI_HEADERS);
+(d.items||[]).forEach(function(it, idx) {
+R = _excDataRow(ws, R, PI_COL_DEFS, it, idx);
+var q = parseFloat(it.qty) || 0;
+var a = parseFloat(it.totalAmount);
+if (isNaN(a)) a = q * (parseFloat(it.unitPrice) || 0);   // 行上没算过就按数量×单价兜底
+piQty += q; piAmt += a;
+});
+// 合计行：数量落在第 5 列、金额落在第 8 列（跟表头对齐）
+R = _excTotalRow(ws, R, C, 'TOTAL / 合计', 4, 8);
+ws.getCell(R-1, 5).value = piQty > 0 ? piQty : '';
+ws.getCell(R-1, 8).value = piAmt > 0 ? Math.round(piAmt * 100) / 100 : '';   // 写数值而不是文本，Excel 里能直接求和
+R++;
+// 声明在前、签名在下（和预览 / PDF 保持一致）
+ws.mergeCells(R, 1, R, C);
+ws.getCell(R, 1).value = 'DECLARATION / 声明';
+ws.getCell(R, 1).font = { bold:true, size:10, name:'Arial' };
+R++;
+ws.mergeCells(R, 1, R, C);
+ws.getCell(R, 1).value = d.declaration || '';
+ws.getCell(R, 1).font = { size:10, name:'Arial' };
+ws.getCell(R, 1).alignment = { wrapText:true, vertical:'top' };
+ws.getRow(R).height = 36;
+R += 2;
+R = _excSignatureBlock(ws, R, C, [
+'Signatory / 签名人: ' + (d.signatureName || ''),
+'Title / 职务: ' + (d.signatureTitle || ''),
+'Date / 日期: ' + (d.signatureDate || '')
+]);
+_excSetPage(ws);
 }
 
 function _renderCertificateOfOrigin(wb, data) {
