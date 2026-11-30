@@ -183,9 +183,8 @@ test.describe('订单模块缺失时的自愈', () => {
 
     // 第一次点：加载不到，给出可操作的提示（不是"模块没加载"这种死路）
     await page.click('#order-bar [data-order-sync]');
-    await page.waitForTimeout(900);
-    const chip = await page.locator('#save-chip').textContent();
-    expect(chip).toMatch(/加载失败|reload/);
+    // 用可重试的断言：模块加载是异步的，固定等待会读到上一条提示
+    await expect(page.locator('#save-chip')).toContainText(/加载失败|reload/, { timeout: 5000 });
 
     // 放开之后：自动补脚本、重试、真的写回去了
     await page.context().unroute('**/orders.js');

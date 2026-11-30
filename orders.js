@@ -110,16 +110,16 @@ function orderSummary(order) {
   };
 }
 
-// 单据包：一份订单通常要开这些单据。1b 会给每项补「已生成/未生成」状态。
+// 单据包：分两级。一级由订单直接开；二级要先有一级单据（见 DOC_CHAIN）。
 var ORDER_DOC_TYPES = [
-  { dt: 'proforma_invoice', page: 'proforma-invoice.html', labelZh: '形式发票', labelEn: 'Proforma Invoice' },
-  { dt: 'commercial_invoice', page: 'commercial-invoice.html', labelZh: '商业发票', labelEn: 'Commercial Invoice' },
-  { dt: 'commercial_packing_list', page: 'commercial-packing-list.html', labelZh: '详细装箱单', labelEn: 'Packing List (Detail)' },
-  { dt: 'packing_list', page: 'packing-list.html', labelZh: '装箱单', labelEn: 'Packing List' },
-  { dt: 'bill_of_lading', page: 'bill-of-lading.html', labelZh: '提单', labelEn: 'Bill of Lading' },
-  { dt: 'certificate_of_origin', page: 'certificate-of-origin.html', labelZh: '原产地证', labelEn: 'Certificate of Origin' },
-  { dt: 'insurance_policy', page: 'insurance-policy.html', labelZh: '保险单', labelEn: 'Insurance Policy' },
-  { dt: 'customs_declaration', page: 'customs-declaration.html', labelZh: '报关单', labelEn: 'Customs Declaration' }
+  { dt: 'proforma_invoice', page: 'proforma-invoice.html', labelZh: '形式发票', labelEn: 'Proforma Invoice', level: 1 },
+  { dt: 'commercial_invoice', page: 'commercial-invoice.html', labelZh: '商业发票', labelEn: 'Commercial Invoice', level: 1 },
+  { dt: 'packing_list', page: 'packing-list.html', labelZh: '装箱单', labelEn: 'Packing List', level: 1 },
+  { dt: 'commercial_packing_list', page: 'commercial-packing-list.html', labelZh: '详细装箱单', labelEn: 'Packing List (Detail)', level: 1 },
+  { dt: 'bill_of_lading', page: 'bill-of-lading.html', labelZh: '提单', labelEn: 'Bill of Lading', level: 2 },
+  { dt: 'certificate_of_origin', page: 'certificate-of-origin.html', labelZh: '原产地证', labelEn: 'Certificate of Origin', level: 2 },
+  { dt: 'insurance_policy', page: 'insurance-policy.html', labelZh: '保险单', labelEn: 'Insurance Policy', level: 2 },
+  { dt: 'customs_declaration', page: 'customs-declaration.html', labelZh: '报关单', labelEn: 'Customs Declaration', level: 2 }
 ];
 
 // ===== 订单 → 各单据的字段映射（阶段 C · 1b）=====
@@ -180,45 +180,194 @@ var ORDER_FIELD_MAP = {
       measurementCBM: 'measurement', unitOfMeasure: 'unit', typeOfPackaging: 'unit', specification: 'hsCode'
     }
   },
+};
+
+// ===== 两级单据链（阶段 C · 2 · 2026-11-30）=====
+// 实务流程不是"订单直接开出所有单据"：
+//   订单 ──> 形式发票 / 商业发票 / 装箱单 / 详细装箱单     （一级：订单的信息够用）
+//          ──> 提单 / 原产地证 / 保险单 / 报关单            （二级：从发票和装箱单取数）
+//
+// 为什么必须分两级：二级单据的 invoiceNo、申报要素本来就来自发票。从订单取，
+// 这些字段永远是空的，而用户看不出"为什么空"。实测按订单映射，原产地证和
+// 报关单只能填 0 个字段（只有 invoiceNo 这类字段能对上发票）。
+var DOC_CHAIN = {
+  proforma_invoice:        { level: 1 },
+  commercial_invoice:      { level: 1 },
+  packing_list:            { level: 1 },
+  commercial_packing_list: { level: 1 },
+  bill_of_lading:          { level: 2, parents: ['commercial_invoice', 'packing_list'] },
+  certificate_of_origin:   { level: 2, parents: ['commercial_invoice', 'packing_list'] },
+  insurance_policy:        { level: 2, parents: ['commercial_invoice'] },
+  customs_declaration:     { level: 2, parents: ['commercial_invoice', 'packing_list'] }
+};
+
+var DOC_PAGE = {
+  proforma_invoice: 'proforma-invoice.html', commercial_invoice: 'commercial-invoice.html',
+  packing_list: 'packing-list.html', commercial_packing_list: 'commercial-packing-list.html',
+  bill_of_lading: 'bill-of-lading.html', certificate_of_origin: 'certificate-of-origin.html',
+  insurance_policy: 'insurance-policy.html', customs_declaration: 'customs-declaration.html'
+};
+
+var DOC_LABEL = {
+  commercial_invoice: { zh: '商业发票', en: 'Commercial Invoice' },
+  packing_list:       { zh: '装箱单', en: 'Packing List' }
+};
+
+// 二级单据 ← 一级单据。写法 `目标字段: 'ci.源字段'` 或 `'pl.源字段'`
+// （ci = 当前商业发票，pl = 当前装箱单）。
+//
+// 只映射**商业性**字段：当事人、品名、数量、唛头、重量、港口、船名。
+// blNo / carrierName / voyageNo / bookingNo / noOfOriginals / premiumRate /
+// declarantCode 这些运输与行政信息，订单和发票里都没有，任何映射都填不出来，
+// 必须人工填 —— 生成时会明确告诉用户"还缺这几类"。
+var DOC_TO_DOC = {
+  bill_of_lading: {
+    // 提单的 shipperName 是公司名、shipperContact 才是联系人，
+    // 和商业发票 shipperCompany/shipperName 的分工正好相反，别照抄。
+    fields: {
+      shipperName: 'ci.shipperCompany', shipperContact: 'ci.shipperName',
+      shipperAddress: 'ci.shipperAddress', shipperPhone: 'ci.shipperPhone',
+      consigneeName: 'ci.consigneeCompany', consigneeContact: 'ci.consigneeName',
+      consigneeAddress: 'ci.consigneeAddress', consigneePhone: 'ci.consigneePhone',
+      // 通知方默认同收货人（实务里最常见），不对就手动改
+      notifyPartyName: 'ci.consigneeCompany', notifyPartyContact: 'ci.consigneeName',
+      notifyPartyAddress: 'ci.consigneeAddress', notifyPartyPhone: 'ci.consigneePhone',
+      portOfLoading: 'pl.portOfLoading', portOfDischarge: 'pl.portOfDischarge',
+      vessel: 'pl.vessel'
+    },
+    // 装船日期 shippedOnBoardDate 不映射：发票上的 dateOfExport 是出运/开票日期，
+    // 和"实际装船日"在法律上不是同一天。
+    items: {
+      description: 'ci.description', marks: 'ci.marks',
+      numberOfPkgs: 'pl.noOfPkgs', grossWeight: 'pl.grossWeight',
+      measurement: 'pl.measurement', packagingType: 'pl.typeOfPackaging'
+    }
+  },
   certificate_of_origin: {
     fields: {
-      exporterName: 'sellerCompany', exporterAddress: 'sellerAddress', exporterCountry: 'countryOfOrigin',
-      consigneeName: 'buyerCompany', consigneeAddress: 'buyerAddress', consigneeCountry: 'buyerCountry',
-      countryOfOrigin: 'countryOfOrigin', destinationCountry: 'destinationCountry',
-      portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge', invoiceNo: 'no', dateOfExport: 'date'
+      consigneeName: 'ci.consigneeCompany', consigneeAddress: 'ci.consigneeAddress',
+      consigneeCountry: 'ci.destinationCountry',
+      exporterName: 'ci.shipperCompany', exporterAddress: 'ci.shipperAddress',
+      exporterCountry: 'ci.exportCountry',
+      countryOfOrigin: 'ci.exportCountry', destinationCountry: 'ci.destinationCountry',
+      invoiceNo: 'ci.invoiceNo', dateOfExport: 'ci.dateOfExport',
+      portOfLoading: 'pl.portOfLoading', portOfDischarge: 'pl.portOfDischarge', vessel: 'pl.vessel'
     },
-    items: { description: 'description', hsCode: 'hsCode', quantity: 'qty', numberOfPkgs: 'packages', grossWeight: 'grossWeight', marks: 'marks' }
-  },
-  bill_of_lading: {
-    // 注意：提单的 shipperName 是**公司名**、shipperContact 才是联系人 ——
-    // 和商业发票里 shipperCompany/shipperName 的分工正好相反，照抄会把人名填进公司栏。
-    fields: {
-      shipperName: 'sellerCompany', shipperContact: 'sellerContact', shipperAddress: 'sellerAddress',
-      shipperPhone: 'sellerPhone', shipperEmail: 'sellerEmail',
-      consigneeName: 'buyerCompany', consigneeContact: 'buyerContact', consigneeAddress: 'buyerAddress',
-      consigneePhone: 'buyerPhone', consigneeEmail: 'buyerEmail',
-      // 通知方默认同收货人（实务里最常见），不是就手动改
-      notifyPartyName: 'buyerCompany', notifyPartyContact: 'buyerContact', notifyPartyAddress: 'buyerAddress',
-      notifyPartyPhone: 'buyerPhone', notifyPartyEmail: 'buyerEmail',
-      contractNo: 'no', portOfLoading: 'portOfLoading', portOfDischarge: 'portOfDischarge'
-    },
-    // 船名/航次/装船日期/正本份数不映射：订单里没有对应信息，宁可留空让用户填，
-    // 也不能把"下单日期"当成"装船日期"写进提单（这两个日子在法律上不是一回事）。
-    items: { description: 'description', numberOfPkgs: 'packages', grossWeight: 'grossWeight', marks: 'marks' }
+    items: {
+      description: 'ci.description', hsCode: 'ci.hsCode', quantity: 'ci.qty',
+      marks: 'ci.marks', numberOfPkgs: 'pl.noOfPkgs', grossWeight: 'pl.grossWeight'
+    }
   },
   insurance_policy: {
     // 被保险人是买方、受益人是卖方（CIF 下的常见配置）。
-    // 保单金额**不代算**：CIF 110% 是惯例但各家合同不同，宁可留空让导出的
-    // 「保单金额为空」体检提醒一下，也不要替用户编一个数。
+    // 保单金额不代算：CIF 110% 是惯例但各家合同不同，宁可留空让导出的
+    // 「保单金额为空」体检提醒，也不替用户编一个数。
     fields: {
-      insuredName: 'buyerCompany', insuredAddress: 'buyerAddress',
-      beneficiaryName: 'sellerCompany', beneficiaryAddress: 'sellerAddress',
-      invoiceNo: 'no', contractNo: 'no', currency: 'currency',
-      voyageFrom: 'portOfLoading', voyageTo: 'portOfDischarge', dateOfInsurance: 'date'
+      insuredName: 'ci.consigneeCompany', insuredAddress: 'ci.consigneeAddress',
+      beneficiaryName: 'ci.shipperCompany', beneficiaryAddress: 'ci.shipperAddress',
+      invoiceNo: 'ci.invoiceNo', currency: 'ci.currency',
+      voyageFrom: 'pl.portOfLoading', voyageTo: 'pl.portOfDischarge', vessel: 'pl.vessel'
     },
-    items: { description: 'description', quantity: 'qty', numberOfPkgs: 'packages', marks: 'marks', hsCode: 'hsCode' }
+    items: {
+      description: 'ci.description', hsCode: 'ci.hsCode',
+      quantity: 'ci.qty', marks: 'ci.marks', numberOfPkgs: 'pl.noOfPkgs'
+    }
+  },
+  customs_declaration: {
+    fields: {
+      shipperName: 'ci.shipperCompany', consigneeName: 'ci.consigneeCompany',
+      invoiceNo: 'ci.invoiceNo', currency: 'ci.currency', paymentTerms: 'ci.paymentTerms',
+      dateOfExport: 'ci.dateOfExport', declaration: 'ci.declaration', vessel: 'pl.vessel'
+    },
+    items: {
+      description: 'ci.description', hsCode: 'ci.hsCode', quantity: 'ci.qty',
+      unitOfMeasure: 'ci.unitOfMeasure', unitPrice: 'ci.unitValue',
+      totalAmount: 'ci.totalValue', originCountry: 'ci.countryOfOrigin'
+    }
   }
 };
+
+// 二级单据能取数的来源（前缀 → 单据类型）
+var DOC_SRC_PREFIX = { ci: 'commercial_invoice', pl: 'packing_list' };
+
+// 从底稿（发票 + 装箱单）生成预填包。父单据不存在时 missing 里会列出缺哪些。
+function buildDocPrefillFromSources(dt) {
+  var chain = DOC_CHAIN[dt];
+  var map = DOC_TO_DOC[dt];
+  if (!chain || chain.level !== 2 || !map) return null;
+  var isBlank = function (v) { return v === '' || v === undefined || v === null; };
+
+  var cache = {};
+  function src(prefix) {
+    if (!(prefix in cache)) {
+      var pdt = DOC_SRC_PREFIX[prefix];
+      cache[prefix] = (pdt && typeof loadDocData === 'function') ? loadDocData(pdt) : null;
+    }
+    return cache[prefix];
+  }
+
+  var missing = [], missingLabels = [];
+  chain.parents.forEach(function (p) {
+    var d = (typeof loadDocData === 'function') ? loadDocData(p) : null;
+    if (!d) {
+      missing.push(p);
+      missingLabels.push(DOC_LABEL[p] ? DOC_LABEL[p].zh : p);
+    }
+  });
+
+  var fields = {};
+  for (var key in map.fields) {
+    var parts = String(map.fields[key]).split('.');
+    var d = src(parts[0]);
+    if (!d) continue;
+    var v = d[parts[1]];
+    if (isBlank(v)) continue;
+    fields[key] = v;
+  }
+
+  // 明细以上级明细行为基准（优先发票：它有单价和 HS 编码），逐行按映射取
+  var ci = src('ci'), pl = src('pl');
+  var rows = (ci && ci.items && ci.items.length) ? ci.items
+    : (pl && pl.items && pl.items.length) ? pl.items : [];
+  var items = rows.map(function (row, i) {
+    var o = {};
+    for (var ik in map.items) {
+      var p2 = String(map.items[ik]).split('.');
+      var d2 = src(p2[0]);
+      if (!d2) continue;
+      var r = (d2.items || [])[i];
+      var iv = r ? r[p2[1]] : '';
+      if (!isBlank(iv)) o[ik] = iv;
+    }
+    return o;
+  }).filter(function (o) { return Object.keys(o).length > 0; });
+
+  return {
+    fields: fields, items: items,
+    missing: missing, missingLabels: missingLabels,
+    sources: chain.parents.slice()
+  };
+}
+
+// 「用底稿开单」：写一次性 key，带 ?src=1 跳到目标页面
+function startDocFromSources(dt) {
+  var built = buildDocPrefillFromSources(dt);
+  if (!built || built.missing.length) return false;
+  built.at = Date.now();
+  built.refs = {};
+  built.sources.forEach(function (p) {
+    var d = (typeof loadDocData === 'function') ? loadDocData(p) : null;
+    built.refs[p] = (d && typeof getDocRef === 'function') ? getDocRef(p, d) : '';
+  });
+  try {
+    localStorage.setItem(userKey('src_prefill_' + dt), JSON.stringify(built));
+  } catch (e) {
+    console.warn('[TRADE_doc] 底稿预填写入失败:', e.message);
+    return false;
+  }
+  location.href = DOC_PAGE[dt] + '?src=1';
+  return true;
+}
 
 // 生成预填包：只带订单里真有值的字段，空字段一律不带（否则会把单据里已有的内容清空）
 function buildOrderPrefill(order, dt) {
@@ -267,6 +416,8 @@ function startOrderDoc(order, dt, page) {
 //   2) 明细只在行数一致时按序号回写 —— 行数不同说明结构已经变了，
 //      按序号硬套会把货物品名和数量错位，这种宁可不动。
 function applyDocToOrder(orderId, dt, docData) {
+  // 二级单据没有订单语义：它的数来自发票/装箱单，回写订单只会把两套数据搞乱
+  if (DOC_CHAIN[dt] && DOC_CHAIN[dt].level === 2) return { derived: true };
   var order = getOrder(orderId);
   if (!order) return { missing: true };
   var map = ORDER_FIELD_MAP[dt];

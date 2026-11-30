@@ -385,11 +385,67 @@ function applyOrderPrefill() {
 
 window.addEventListener('load', applyOrderPrefill);
 
+// ===== 底稿预填（阶段 C · 2）=====
+// 二级单据（提单 / 原产地证 / 保险单 / 报关单）不从订单来，从「当前商业发票 + 装箱单」来。
+// 订单页的「用底稿填这张」写 src_prefill_<dt>，带 ?src=1 跳到这里消费。
+function applySourcePrefill() {
+  try {
+    if (!/[?&]src=1\b/.test(location.search)) return;
+    if (typeof DT === 'undefined' || typeof data === 'undefined' || !data) return;
+    var key = userKey('src_prefill_' + DT);
+    var raw = localStorage.getItem(key);
+    if (!raw) return;
+    var p = JSON.parse(raw);
+    if (!p) return;
+
+    for (var k in p.fields || {}) data[k] = p.fields[k];
+    if (p.items && p.items.length) {
+      var base = (data.items && data.items.length) ? data.items[0] : {};
+      data.items = p.items.map(function (it) {
+        var row = {};
+        for (var bk in base) row[bk] = '';
+        for (var ik in it) row[ik] = it[ik];
+        return row;
+      });
+      if (typeof autoCalcItem === 'function') {
+        data.items.forEach(function (it) { autoCalcItem(DT, it); });
+      }
+    }
+
+    data._srcDocs = p.sources || [];
+    data._srcRefs = p.refs || {};
+    data._srcAt = Date.now();
+    saveDocData(DT, data);
+    localStorage.removeItem(key);            // 一次性
+    if (typeof renderAll === 'function') renderAll();
+    if (typeof showToast === 'function') {
+      showToast(getLang() === 'zh' ? '已从底稿填入，请核对' : 'Prefilled from base documents — please review');
+    }
+  } catch (e) {
+    console.warn('[TRADE_doc] 底稿预填失败:', e && e.message);
+  }
+}
+
+window.addEventListener('load', applySourcePrefill);
+
 // ===== 订单来源条 + 回写（阶段 C · 1c）=====
 // 语义：生成 = 快照。用订单填出来的单据是副本，订单之后怎么改都不影响它；
 // 要把单据里的改动带回订单，必须由人点「回写订单」——没有自动同步。
+function docLevelOf(dt) {
+  return (typeof DOC_CHAIN !== 'undefined' && DOC_CHAIN[dt]) ? DOC_CHAIN[dt].level : 1;
+}
+
+function docLabelOf(dt, isZh) {
+  if (typeof DOC_LABEL !== 'undefined' && DOC_LABEL[dt]) return isZh ? DOC_LABEL[dt].zh : DOC_LABEL[dt].en;
+  if (typeof DOC_META !== 'undefined' && DOC_META[dt]) return isZh ? DOC_META[dt].titleZh : DOC_META[dt].title;
+  return dt;
+}
+
+// 来源条：一级单据挂在订单上（可回写），二级单据挂在底稿上（可重新取数）。
 function injectOrderBar() {
-  if (typeof DT === 'undefined' || typeof data === 'undefined' || !data || !data._orderId) {
+  var hasOrder = !!(typeof data !== 'undefined' && data && data._orderId);
+  var hasSrc = !!(typeof data !== 'undefined' && data && data._srcDocs && data._srcDocs.length);
+  if (typeof DT === 'undefined' || !data || (!hasOrder && !hasSrc)) {
     var stale = document.getElementById('order-bar');
     if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
     return;
@@ -405,23 +461,51 @@ function injectOrderBar() {
     bar.className = 'order-bar';
     anchor.parentNode.insertBefore(bar, anchor);
   }
-  var when = data._orderAt ? new Date(data._orderAt).toLocaleDateString() : '';
-  var synced = data._orderSyncedAt
-    ? (isZh ? ' · 已回写 ' + new Date(data._orderSyncedAt).toLocaleDateString() : ' · synced ' + new Date(data._orderSyncedAt).toLocaleDateString())
-    : '';
-  bar.innerHTML = '<span class="order-bar-text">\ud83d\udcd1 '
-    + (isZh ? '来自订单 <b>' : 'From order <b>') + esc(data._orderNo || data._orderId) + '</b>'
-    + (when ? (isZh ? '（' + when + ' 生成）' : ' (' + when + ')') : '') + esc(synced) + '</span>'
-    + '<span class="order-bar-actions">'
-    + '<button type="button" class="btn btn-secondary btn-sm" data-order-sync>' + (isZh ? '回写订单' : 'Write back') + '</button>'
-    + '<button type="button" class="btn btn-secondary btn-sm" data-order-detach>' + (isZh ? '解除关联' : 'Detach') + '</button>'
-    + '</span>';
+
+  var text, actions;
+  if (hasOrder && !hasSrc) {
+    var when = data._orderAt ? new Date(data._orderAt).toLocaleDateString() : '';
+    var synced = data._orderSyncedAt
+      ? (isZh ? ' · 已回写 ' + new Date(data._orderSyncedAt).toLocaleDateString() : ' · synced ' + new Date(data._orderSyncedAt).toLocaleDateString())
+      : '';
+    text = '\ud83d\udcd1 ' + (isZh ? '来自订单 <b>' : 'From order <b>') + esc(data._orderNo || data._orderId) + '</b>'
+      + (when ? (isZh ? '（' + when + ' 生成）' : ' (' + when + ')') : '') + esc(synced);
+    // 二级单据即使还挂着旧订单绑定，也不给「回写订单」——它没有订单语义
+    actions = (docLevelOf(DT) === 1)
+      ? '<button type="button" class="btn btn-secondary btn-sm" data-order-sync>' + (isZh ? '回写订单' : 'Write back') + '</button>'
+      : '<span class="order-bar-hint">' + (isZh ? '派生单据不回写订单' : 'Derived document — no write-back') + '</span>';
+    actions += '<button type="button" class="btn btn-secondary btn-sm" data-order-detach>' + (isZh ? '解除关联' : 'Detach') + '</button>';
+  } else {
+    var names = (data._srcDocs || []).map(function (dt) { return docLabelOf(dt, isZh); }).join(isZh ? ' + ' : ' + ');
+    var refs = [];
+    for (var k in (data._srcRefs || {})) if (data._srcRefs[k]) refs.push(data._srcRefs[k]);
+    var when2 = data._srcAt ? new Date(data._srcAt).toLocaleDateString() : '';
+    // 底稿后来改过就提示一下（快照语义，不自动同步）
+    var staleHint = '';
+    if (typeof DOC_CHAIN !== 'undefined' && DOC_CHAIN[DT] && typeof getDocRef === 'function' && typeof loadDocData === 'function') {
+      var changed = DOC_CHAIN[DT].parents.some(function (p) {
+        var d = loadDocData(p);
+        return d && data._srcRefs && data._srcRefs[p] !== undefined && getDocRef(p, d) !== data._srcRefs[p];
+      });
+      if (changed) staleHint = isZh ? ' · 底稿已更新' : ' · base docs changed';
+    }
+    text = '\ud83d\udcc4 ' + (isZh ? '来自 ' : 'From ') + esc(names)
+      + (refs.length ? ' <b>' + esc(refs.join(' / ')) + '</b>' : '')
+      + (when2 ? (isZh ? '（' + when2 + ' 生成）' : ' (' + when2 + ')') : '')
+      + esc(staleHint);
+    actions = '<button type="button" class="btn btn-secondary btn-sm" data-src-resync>' + (isZh ? '重新从底稿取数' : 'Re-sync') + '</button>'
+      + '<button type="button" class="btn btn-secondary btn-sm" data-order-detach>' + (isZh ? '解除关联' : 'Detach') + '</button>';
+  }
+
+  bar.innerHTML = '<span class="order-bar-text">' + text + '</span>'
+    + '<span class="order-bar-actions">' + actions + '</span>';
   var syncBtn = bar.querySelector('[data-order-sync]');
   if (syncBtn) syncBtn.onclick = writeBackToOrder;
+  var resyncBtn = bar.querySelector('[data-src-resync]');
+  if (resyncBtn) resyncBtn.onclick = resyncFromSources;
   var detachBtn = bar.querySelector('[data-order-detach]');
   if (detachBtn) detachBtn.onclick = detachOrderFromDoc;
 }
-
 // 旧页面可能没引 orders.js（改版前缓存下来的 HTML 就是这样），
 // 与其让用户看到"模块没加载"这种死路，不如补一次脚本再重试。
 var _ordersModuleLoading = false;
@@ -436,9 +520,99 @@ function ensureOrdersModule(cb) {
   document.head.appendChild(s);
 }
 
+// 二级单据「重新从底稿取数」：只覆盖映射表里的**商业字段**。
+// 运输性字段（blNo / 船名 / 航次 / 保费 / 报关员…）不在映射表里，天然不会被碰。
+// 覆盖前先列出会变几个值让人确认——静默冲掉手改是最糟的体验。
+function resyncFromSources() {
+  if (typeof DT === 'undefined' || !data) return;
+  var isZh = getLang() === 'zh';
+  if (typeof buildDocPrefillFromSources !== 'function') {
+    ensureOrdersModule(function (ok) {
+      if (ok) { resyncFromSources(); return; }
+      showToast(isZh ? '订单模块加载失败，请刷新页面（Ctrl+F5）' : 'Module failed to load — reload (Ctrl+F5)', 'warn');
+    });
+    return;
+  }
+  var built = buildDocPrefillFromSources(DT);
+  if (!built) { showToast(isZh ? '这种单据没有底稿映射' : 'No mapping for this document', 'warn'); return; }
+  if (built.missing.length) {
+    showToast((isZh ? '缺少底稿：' : 'Missing base docs: ') + built.missingLabels.join('、'), 'warn');
+    return;
+  }
+
+  var diff = [];
+  for (var k in built.fields) {
+    var cur = data[k] === undefined ? '' : String(data[k]);
+    var next = String(built.fields[k]);
+    if (cur !== next) diff.push({ k: k, from: cur, to: next });
+  }
+
+  var map = (typeof DOC_TO_DOC !== 'undefined' && DOC_TO_DOC[DT]) ? DOC_TO_DOC[DT] : { items: {} };
+  var keys = Object.keys(map.items || {});
+  var curItems = data.items || [];
+  var itemDiffs = 0;
+  if (built.items.length) {
+    var n = Math.max(curItems.length, built.items.length);
+    for (var i = 0; i < n; i++) {
+      var a = curItems[i] || {}, b = built.items[i] || {};
+      for (var j = 0; j < keys.length; j++) {
+        var kk = keys[j];
+        if (b[kk] === undefined) continue;
+        if (String(a[kk] === undefined ? '' : a[kk]) !== String(b[kk])) itemDiffs++;
+      }
+    }
+  }
+
+  if (!diff.length && !itemDiffs) {
+    showToast(isZh ? '底稿没有变化，不需要重取' : 'Nothing changed — no re-sync needed');
+    return;
+  }
+
+  var preview = diff.slice(0, 6).map(function (d) {
+    return '· ' + d.k + ': ' + (d.from || (isZh ? '（空）' : '(empty)')) + ' → ' + d.to;
+  }).join('\n');
+  var msg = (isZh ? '将用底稿覆盖 ' + diff.length + ' 个字段' : 'Will overwrite ' + diff.length + ' fields')
+    + (itemDiffs ? (isZh ? '、明细 ' + itemDiffs + ' 处' : ', ' + itemDiffs + ' item values') : '')
+    // 只有底稿真的带明细时才提示行数变化（否则明细根本不会被重建，提示会误导）
+    + (built.items.length && curItems.length !== built.items.length
+      ? (isZh ? '\n明细行数：' + curItems.length + ' → ' + built.items.length : '\nItem rows: ' + curItems.length + ' → ' + built.items.length)
+      : '')
+    + (isZh ? '\n\n运输信息（提单号、船名、保费等）不在映射范围，不会被改动。\n\n' : '\n\n')
+    + preview
+    + (diff.length > 6 ? (isZh ? '\n…还有 ' + (diff.length - 6) + ' 项' : '\n…and more') : '')
+    + (isZh ? '\n\n继续？' : '\n\nContinue?');
+  if (!confirm(msg)) return;
+
+  diff.forEach(function (d) { data[d.k] = d.to; });
+  if (built.items.length) {
+    var base = data.items || [];
+    data.items = built.items.map(function (si, idx) {
+      var row = base[idx] ? JSON.parse(JSON.stringify(base[idx])) : {};
+      keys.forEach(function (kk) { if (si[kk] !== undefined) row[kk] = si[kk]; });
+      return row;
+    });
+    if (typeof autoCalcItem === 'function') data.items.forEach(function (it) { autoCalcItem(DT, it); });
+  }
+
+  data._srcAt = Date.now();
+  data._srcRefs = {};
+  (data._srcDocs || []).forEach(function (p) {
+    var d = (typeof loadDocData === 'function') ? loadDocData(p) : null;
+    data._srcRefs[p] = (d && typeof getDocRef === 'function') ? getDocRef(p, d) : '';
+  });
+  saveDocData(DT, data);
+  renderAll();
+  showToast(isZh ? '已重新从底稿取数' : 'Re-synced from base documents');
+}
+
 function writeBackToOrder() {
   if (typeof DT === 'undefined' || !data || !data._orderId) return;
   var isZh = getLang() === 'zh';
+  // 派生单据从发票/装箱单取数，回写订单只会把两套数据搞乱
+  if (docLevelOf(DT) === 2) {
+    showToast(isZh ? '派生单据不回到订单，请改商业发票或装箱单' : 'Derived documents do not write back to the order', 'warn');
+    return;
+  }
   if (typeof applyDocToOrder !== 'function') {
     // 自愈：补加载 orders.js 再重试一次
     ensureOrdersModule(function (ok) {
@@ -475,6 +649,9 @@ function detachOrderFromDoc() {
   delete data._orderNo;
   delete data._orderAt;
   delete data._orderSyncedAt;
+  delete data._srcDocs;
+  delete data._srcRefs;
+  delete data._srcAt;
   saveDocData(DT, data);
   renderAll();
   showToast(isZh ? '已解除关联，这张单据不再挂到订单上' : 'Detached from order');

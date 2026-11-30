@@ -34,6 +34,8 @@
 .ord-items th { text-align: left; font-weight: 600; color: var(--text-muted); padding: 4px 6px; border-bottom: 1px solid var(--card-border); }
 .ord-items td { padding: 3px 4px; }
 .ord-items input { width: 100%; }
+.ord-bundle-group { margin-bottom: 10px; }
+.ord-bundle-title { font-size: 12px; color: var(--text-muted); margin: 4px 0 6px; }
 .ord-bundle { display: flex; flex-direction: column; gap: 6px; }
 .ord-bundle-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: 8px; }
 .ord-total { text-align: right; font-size: 13px; margin-top: 8px; }
@@ -69,21 +71,47 @@ function renderNav() {
 
 function renderBundle(o) {
   var h = '<div class="ord-card" style="margin:8px 0 0;"><h2>' + t('单据包', 'Document Bundle')
-    + ' <span class="ord-meta">' + esc2(o.no || '') + '</span></h2><div class="ord-bundle">';
-  ORDER_DOC_TYPES.forEach(function (d) {
-    var hasMap = !!ORDER_FIELD_MAP[d.dt];
-    var existing = localStorage.getItem(userKey('doc_data_' + d.dt));
-    var status = existing ? t('已有单据', 'exists') : t('未生成', 'not yet');
-    h += '<div class="ord-bundle-item">'
-      + '<div><div>' + esc2(appLang === 'zh' ? d.labelZh : d.labelEn) + '</div>'
-      + '<div class="ord-meta">' + status + '</div></div>'
-      + (hasMap
-        ? '<button class="btn btn-primary btn-sm" data-doc="' + esc2(d.dt) + '" data-page="' + esc2(d.page) + '">'
-          + t('用订单填这张', 'Prefill') + '</button>'
-        : '<span class="ord-meta" title="' + t('这一版还没做映射', 'Mapping not ready') + '">' + t('待补', 'todo') + '</span>')
-      + '</div>';
+    + ' <span class="ord-meta">' + esc2(o.no || '') + '</span></h2>';
+
+  [1, 2].forEach(function (level) {
+    var docs = ORDER_DOC_TYPES.filter(function (d) { return d.level === level; });
+    if (!docs.length) return;
+    h += '<div class="ord-bundle-group">'
+      + '<div class="ord-bundle-title">' + (level === 1
+        ? t('一级：从这张订单直接开', 'Tier 1 — from this order')
+        : t('二级：从当前商业发票 / 装箱单取数', 'Tier 2 — from the current invoice & packing list'))
+      + '</div><div class="ord-bundle">';
+
+    docs.forEach(function (d) {
+      var existing = localStorage.getItem(userKey('doc_data_' + d.dt));
+      var status = existing ? t('已有单据', 'exists') : t('未生成', 'not yet');
+      var btn;
+      if (level === 1) {
+        btn = '<button class="btn btn-primary btn-sm" data-doc="' + esc2(d.dt) + '" data-from="order">'
+          + t('用订单填这张', 'Prefill from order') + '</button>';
+      } else {
+        var chain = DOC_CHAIN[d.dt] || { parents: [] };
+        var missing = chain.parents.filter(function (p) { return !localStorage.getItem(userKey('doc_data_' + p)); });
+        if (missing.length) {
+          var names = missing.map(function (p) { return DOC_LABEL[p] ? (appLang === 'zh' ? DOC_LABEL[p].zh : DOC_LABEL[p].en) : p; }).join(t('、', ', '));
+          status = t('需先开：', 'Needs first: ') + names;
+          btn = '<button class="btn btn-secondary btn-sm" disabled title="'
+            + t('先生成', 'Generate ') + esc2(names) + t('，二级单据从它取数', ' first — tier 2 reads from it') + '">'
+            + t('缺底稿', 'blocked') + '</button>';
+        } else {
+          btn = '<button class="btn btn-primary btn-sm" data-doc="' + esc2(d.dt) + '" data-from="source">'
+            + t('用底稿填这张', 'Prefill from base docs') + '</button>';
+        }
+      }
+      h += '<div class="ord-bundle-item">'
+        + '<div><div>' + esc2(appLang === 'zh' ? d.labelZh : d.labelEn) + '</div>'
+        + '<div class="ord-meta">' + status + '</div></div>'
+        + btn + '</div>';
+    });
+    h += '</div></div>';
   });
-  h += '</div></div>';
+
+  h += '</div>';
   return h;
 }
 
@@ -270,9 +298,15 @@ function bind() {
 
   document.querySelectorAll('[data-doc]').forEach(function (btn) {
     btn.onclick = function () {
+      var dt = btn.getAttribute('data-doc');
+      if (btn.getAttribute('data-from') === 'source') {
+        var ok = startDocFromSources(dt);
+        if (!ok) showToast(t('底稿还没生成，先开商业发票和装箱单', 'Base documents missing'), 'warn');
+        return;
+      }
       var o = getOrder(bundleId);
       if (!o) return;
-      startOrderDoc(o, btn.getAttribute('data-doc'), btn.getAttribute('data-page'));
+      startOrderDoc(o, dt, DOC_PAGE[dt]);
     };
   });
 

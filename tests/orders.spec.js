@@ -177,24 +177,29 @@ test.describe('单据包与预填', () => {
     await page.waitForTimeout(350);
   }
 
-  test('单据包列出 8 张单据，已做映射的可以直接填', async ({ page }) => {
+  test('单据包分两级：一级 4 张可开，二级要等底稿', async ({ page }) => {
     await makeOrder(page, 'PO-B1', 'Buyer B1');
     await page.click('[data-act="docs"]');
     await page.waitForTimeout(300);
 
     await expect(page.locator('.ord-bundle-item')).toHaveCount(8);
-    const ready = await page.locator('[data-doc]').evaluateAll((els) => els.map((e) => e.getAttribute('data-doc')));
-    expect(ready.sort(), '8 张单据里除报关单外都已有映射').toEqual([
-      'bill_of_lading', 'certificate_of_origin', 'commercial_invoice',
-      'commercial_packing_list', 'insurance_policy', 'packing_list', 'proforma_invoice'
+
+    // 一级：从订单直接开
+    const fromOrder = await page.locator('[data-from="order"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-doc')));
+    expect(fromOrder.sort()).toEqual([
+      'commercial_invoice', 'commercial_packing_list', 'packing_list', 'proforma_invoice'
     ]);
+
+    // 二级：还没底稿，全部拦住（详细行为见 tests/doc-chain.spec.js）
+    expect(await page.locator('[data-from="source"]').count()).toBe(0);
+    expect(await page.locator('.ord-bundle-item button[disabled]').count()).toBe(4);
   });
 
   test('用订单开商业发票：字段、明细、合计都对，且是一次性的', async ({ page }) => {
     await makeOrder(page, 'PO-CI-1', 'ABC Trading LLC');
     await page.click('[data-act="docs"]');
     await page.waitForTimeout(250);
-    await page.click('[data-doc="commercial_invoice"]');
+    await page.click('[data-from="order"][data-doc="commercial_invoice"]');
     await page.waitForURL(/commercial-invoice\.html\?order=/, { timeout: 10000 });
     await page.waitForTimeout(1000);
 
@@ -242,7 +247,7 @@ test.describe('单据包与预填', () => {
     await makeOrder(page, 'PO-PL-1', 'Buyer PL');
     await page.click('[data-act="docs"]');
     await page.waitForTimeout(250);
-    await page.click('[data-doc="packing_list"]');
+    await page.click('[data-from="order"][data-doc="packing_list"]');
     await page.waitForURL(/packing-list\.html\?order=/, { timeout: 10000 });
     await page.waitForTimeout(900);
 
@@ -261,91 +266,3 @@ test.describe('单据包与预填', () => {
   });
 });
 
-test.describe('提单与保险单映射（C1d）', () => {
-  async function makeFullOrder(page, no) {
-    await page.goto('/orders.html');
-    await page.waitForTimeout(300);
-    await page.click('#ord-new');
-    await fillField(page, 'no', no);
-    await fillField(page, 'buyerCompany', 'ABC Trading LLC');
-    await fillField(page, 'buyerContact', 'John Smith');
-    await fillField(page, 'buyerAddress', '123 Main St, LA');
-    await fillField(page, 'buyerEmail', 'john@abc.com');
-    await fillField(page, 'sellerCompany', 'Ningbo Export Co.');
-    await fillField(page, 'sellerContact', 'Li Wei');
-    await fillField(page, 'sellerAddress', 'No.1 Port Rd, Ningbo');
-    await fillField(page, 'sellerEmail', 'li@nbexport.cn');
-    await fillField(page, 'portOfLoading', 'Ningbo');
-    await fillField(page, 'portOfDischarge', 'Los Angeles');
-    await page.click('#ord-add-item');
-    await page.waitForTimeout(150);
-    const row = page.locator('#ord-items tr[data-idx]').nth(0);
-    await row.locator('[data-item="description"]').fill('Cotton T-Shirt');
-    await row.locator('[data-item="packages"]').fill('40');
-    await row.locator('[data-item="grossWeight"]').fill('820');
-    await row.locator('[data-item="qty"]').fill('1000');
-    await row.locator('[data-item="unitPrice"]').fill('3.5');
-    await page.click('#ord-save');
-    await page.waitForTimeout(350);
-  }
-
-  test('提单：公司/联系人不能填反，港口与合约号到位', async ({ page }) => {
-    await makeFullOrder(page, 'PO-BL-1');
-    await page.click('[data-act="docs"]');
-    await page.waitForTimeout(250);
-    await page.click('[data-doc="bill_of_lading"]');
-    await page.waitForURL(/bill-of-lading\.html\?order=/, { timeout: 10000 });
-    await page.waitForTimeout(900);
-
-    const r = await page.evaluate(() => ({
-      shipperName: data.shipperName, shipperContact: data.shipperContact,
-      shipperAddress: data.shipperAddress, shipperEmail: data.shipperEmail,
-      consigneeName: data.consigneeName, consigneeContact: data.consigneeContact,
-      notify: data.notifyPartyName,
-      contractNo: data.contractNo,
-      pol: data.portOfLoading, pod: data.portOfDischarge,
-      item0: data.items[0] && { d: data.items[0].description, pkgs: data.items[0].numberOfPkgs, gw: data.items[0].grossWeight },
-      shipped: data.shippedOnBoardDate
-    }));
-    expect(r.shipperName, '提单的 shipperName 是公司名').toBe('Ningbo Export Co.');
-    expect(r.shipperContact, 'shipperContact 才是联系人').toBe('Li Wei');
-    expect(r.shipperAddress).toBe('No.1 Port Rd, Ningbo');
-    expect(r.shipperEmail).toBe('li@nbexport.cn');
-    expect(r.consigneeName).toBe('ABC Trading LLC');
-    expect(r.consigneeContact).toBe('John Smith');
-    expect(r.notify, '通知方默认同收货人').toBe('ABC Trading LLC');
-    expect(r.contractNo).toBe('PO-BL-1');
-    expect(r.pol).toBe('Ningbo');
-    expect(r.pod).toBe('Los Angeles');
-    expect(r.item0.pkgs).toBe('40');
-    expect(r.item0.gw).toBe('820');
-    expect(r.shipped, '不能把下单日期当装船日期').toBeFalsy();
-  });
-
-  test('保险单：被保险人=买方、受益人=卖方，保单金额留空不代算', async ({ page }) => {
-    await makeFullOrder(page, 'PO-INS-1');
-    await page.click('[data-act="docs"]');
-    await page.waitForTimeout(250);
-    await page.click('[data-doc="insurance_policy"]');
-    await page.waitForURL(/insurance-policy\.html\?order=/, { timeout: 10000 });
-    await page.waitForTimeout(900);
-
-    const r = await page.evaluate(() => ({
-      insured: data.insuredName, insuredAddr: data.insuredAddress,
-      beneficiary: data.beneficiaryName, benAddr: data.beneficiaryAddress,
-      invoiceNo: data.invoiceNo, from: data.voyageFrom, to: data.voyageTo,
-      amount: data.totalInsuredAmount,
-      item0: data.items[0] && { d: data.items[0].description, q: data.items[0].quantity, pkgs: data.items[0].numberOfPkgs }
-    }));
-    expect(r.insured).toBe('ABC Trading LLC');
-    expect(r.insuredAddr).toBe('123 Main St, LA');
-    expect(r.beneficiary).toBe('Ningbo Export Co.');
-    expect(r.benAddr).toBe('No.1 Port Rd, Ningbo');
-    expect(r.invoiceNo).toBe('PO-INS-1');
-    expect(r.from).toBe('Ningbo');
-    expect(r.to).toBe('Los Angeles');
-    expect(r.amount, 'CIF 110% 是惯例但各家不同，不替用户编数').toBeFalsy();
-    expect(r.item0.q).toBe('1000');
-    expect(r.item0.pkgs).toBe('40');
-  });
-});
