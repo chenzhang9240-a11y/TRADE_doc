@@ -24,6 +24,7 @@
 | 层 | 实现 |
 |---|---|
 | 页面 | 原生 HTML / CSS / JavaScript，无框架、无打包 |
+| 表单渲染 | `doc-engine.js` + 每页一份 `schema-*.js`（13 个单证页共用一套渲染器；`?legacy=1` 可回旧实现） |
 | PDF | `html2pdf.bundle.min.js`（随仓库分发，本地加载） |
 | Excel | `exceljs@4.4.0`（**本地 `exceljs.bundle.min.js` 优先**，CDN 仅兜底）+ 自研 `excel-export.js` |
 | 存储 | 浏览器 `localStorage` |
@@ -59,6 +60,8 @@ TRADE_doc/
 │
 ├── common.js                      # 共享逻辑：i18n、主题、存储、模板系统、PDF 导出、备份恢复、AI 指令解析
 ├── orders.js                      # 订单数据层与「订单 → 单据」字段映射
+├── doc-engine.js                  # 统一渲染引擎：吃 schema 出表单（13 个单证页共用，默认生效）
+├── schema-*.js                    # 每页一份字段描述（13 份）：分区、字段、明细列、合计口径
 ├── common.css                     # 共享样式，含深色主题与打印样式
 ├── excel-export.js                # Excel 导出：每种单证一个渲染器
 ├── html2pdf.bundle.min.js         # PDF 生成库
@@ -73,6 +76,11 @@ TRADE_doc/
 ├── AGENTS.md                      # 指针：规则只有一份，指向 CLAUDE.md
 └── package.json                   # 仅含 @playwright/test 依赖；测试命令见下
 ```
+
+> **表单渲染已统一**：13 个单证页的**表单**都由 `doc-engine.js` + 对应 `schema-*.js`
+> 渲染，默认生效。出问题时可加 `?legacy=1` 临时回到页面里的旧实现。
+> 尚未接入的两页是**成本估算**（双 Tab + 嵌套成本段）与**发货人委托书**（海运/空运双 Tab + 自有模板栏）。
+> 单证的**预览/导出**仍是各页手写版式 —— 引擎暂不接管，以免动到已调好的导出模板。
 
 ## 本地运行
 
@@ -103,7 +111,7 @@ npx serve .
 
 ## 测试
 
-回归网用 Playwright，共 **134 个用例**，一条命令跑完约 **160 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。
+回归网用 Playwright，共 **199 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。
 
 ```bash
 npm install          # 首次
@@ -117,7 +125,13 @@ npm run test:report  # 打开上一次的 HTML 报告
 
 覆盖范围：19 个页面的加载与渲染、合计联动、导出管线、保存反馈、导出前体检、移动端布局、i18n、离线（断网导出 / 汇率缓存 / Service Worker）、模板 v2、无障碍、订单与单据预填、AI 指令栏解析，以及 **19 页的字段契约基线**（`tests/_schema-baseline.json`：字段 key、明细列、下拉数量任何变化都会被拦下）。
 
-> 改过任何字段后，需要跑 `node tests/_update-schema-baseline.js` 重新生成基线，并 `git diff` 确认变化就是你想改的。
+统一引擎另有三重门禁（`tests/ci-engine.spec.js` 等 7 个 spec）：
+
+- **结构等价** — 13 页「默认（引擎）vs `?legacy=1`（旧实现）」的字段名、setter、分区、明细列、行数、合计逐项相等
+- **预览金标准** — `tests/_fixtures/*-preview.html` 共 13 份，两种模式下预览 HTML **逐字符相等**，守住「导出模板不许变」
+- **双语一致** — 中文与英文模式下两种实现等价，且英文界面无中文残留
+
+> 改过任何字段后，需要跑 `node tests/_update-schema-baseline.js` 重新生成基线，并 `git diff` 确认变化就是你想改的。引擎渲染的页面还要同步改 `schema-*.js`，否则结构等价测试会红。
 
 ## License
 
