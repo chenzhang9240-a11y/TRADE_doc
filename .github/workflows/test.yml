@@ -1,0 +1,51 @@
+# 全量回归 —— common.js / common.css / excel-export.js 被 19 页共用，改一处坏一片
+# 本地等价命令：npm test（会自动起 8123 端口的静态服务）
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # 页面内联脚本没有构建期检查，共享脚本先过一遍语法
+      - name: Syntax check
+        run: |
+          node --check common.js
+          node --check excel-export.js
+          node --check orders.js
+          node --check doc-engine.js
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full regression
+        run: npm test
