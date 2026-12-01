@@ -301,6 +301,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | | 状态 |
 |---|---|
 | 商业发票的**表单**（Edit 页） | ✅ 由 `doc-engine.js` 渲染，`?engine=1` 才生效 |
+| 装箱单的**表单**（Edit 页） | ✅ 同上，第二页验证通用性 |
 | 商业发票的**预览**（Preview 页 → PDF/打印） | ❌ **完全不碰**，仍走页面原代码 |
 | 其它 18 个页面 | ❌ 不动 |
 
@@ -317,7 +318,9 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 |---|---|
 | `doc-engine.js` | 通用渲染器。输入 schema + 上下文（data / isFld / setter / 合计函数），输出表单 HTML |
 | `schema-commercial-invoice.js` | 商业发票的字段描述：4 个分区 + 11 个明细列 + 声明签名区 |
-| `tests/_fixtures/ci-preview.html` | 预览金标准快照（3718 bytes），守住"导出不许变" |
+| `schema-packing-list.js` | 装箱单：3 个分区 + 9 个明细列 + 备注 + 签名（sectionsAfter） |
+| `tests/_fixtures/ci-preview.html` | 商业发票预览金标准快照（3718 bytes），守住"导出不许变" |
+| `tests/_fixtures/pl-preview.html` | 装箱单预览金标准快照（3387 bytes） |
 | `tests/ci-engine.spec.js` | 5 条：结构等价 / 编辑能存 / 两种模式下预览都与快照相等 / 模板弹窗可用 |
 
 **结构等价的判定口径**（`tests/ci-engine.spec.js`）：字段数量、每个字段的 `onchange`、
@@ -326,3 +329,22 @@ setter 名字集合、分区标题与顺序、明细列、明细行数、合计�
 
 **已知差异**：原页面的声明区块有一处多余的 `</div></div>`（浏览器自动纠正），
 引擎输出的是结构正确的 HTML；DOM 嵌套因此不完全相同，但不影响任何字段与交互。
+
+### 第二页证明的通用性（装箱单）
+
+两张页面的结构差异很大，引擎都表达出来了 —— 否则只能算"为 CI 定制"：
+
+| 差异点 | 商业发票 | 装箱单 | schema 里的表达 |
+|---|---|---|---|
+| Logo 区 | 有 | 无 | `logo: true/false` |
+| 分区标题 | 纯字符串 | 走页面 `fB(zh,'')` | `ctx.titleFn` |
+| 明细表头副标题 | 有 `.col-label-cn` | 没有 | `items.subLabel: false` |
+| 描述框高度 | rows=3 | rows=2 | `items.textareaRows` |
+| 合计位置 | 明细卡片**外** | 卡片**内**（`renderPlTotals` 依赖此位置） | `items.totalsInside` |
+| 数字列对齐 | 按列类型推断 | 逐列指定（件数居中、重量右对齐） | 列上的 `align` |
+| 备注 | 有标签、在声明区 | 无标签、整宽文本域 | `textareas[].{zh:'', wide:true}` |
+| 签名 | 与声明同区 | 备注**之后**独立成区 | `sectionsAfter` |
+
+实测（示例数据，两种模式逐项相同）：字段 37 个 / setter `[_plItem,_plSet]` /
+分区 6 个（发货人、收货人、装运信息、货品明细、备注、签名）/ 明细 11 列 /
+合计「总件数70 总净重205.00 总毛重235.00 总体积3.70 CBM」。

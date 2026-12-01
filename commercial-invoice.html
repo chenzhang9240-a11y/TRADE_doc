@@ -350,7 +350,7 @@ function renderForm() {
       setter: 'window._ciSet', itemSetter: 'window._ciItem',
       addItem: 'window._ciAddItem()', removeItem: 'window._ciRemoveItem',
       logoUpload: 'window._ciLogoUpload(event)', removeLogo: 'window._ciRemoveLogo()',
-      helpers: { labelInput: labelInput, labelInputDate: labelInputDate, labelSelect: labelSelect },
+      helpers: { input: labelInput, date: labelInputDate, select: labelSelect },
       totals: function (doc, zh, fld) {
         var rows = [];
         if (fld('totals.packages')) rows.push({ label: zh ? '总件数' : 'Total Packages', value: totalPkgs > 0 ? totalPkgs.toFixed(0) : '' });

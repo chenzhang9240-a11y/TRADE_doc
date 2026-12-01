@@ -1,15 +1,17 @@
-// ===== 单据渲染引擎（阶段 C3 · 试点：商业发票 · 2026-11）=====
+// ===== 单据渲染引擎（阶段 C3 · 试点：商业发票 + 装箱单 · 2026-11）=====
 //
 // 目的：把「19 个页面各写一份 renderForm / renderPreview」（实测 19+19 份、
 // 约 6000 行内联脚本）换成「每页一份字段描述（schema）+ 一份通用渲染器」。
 //
 // 试点范围（重要）：
 //   ✅ 只接管**表单**（Edit 页）。用 ?engine=1 才生效，默认仍走页面原代码。
-//   ❌ 不碰**预览**（Preview 页）。预览 = 打印/PDF 的内容，用户特别制作的版式，
+//   ❌ 不碰**预览**（Preview 页）。预览 = 打印/PDF 的内容，是逐页手工调过的版式，
 //      这份代码一行都不改 —— 所以导出在物理上不可能变化。
 //
-// 以后要接管预览时，必须用「金标准 HTML 快照」做门禁：新旧预览的 outerHTML
-// 逐字符串相等才算过，见 tests/ci-engine.spec.js。
+// 两张页面的差异证明 schema 不是为某一页定制的：
+//   - 商业发票：有 Logo 区、明细表头带副标题、合计在明细卡片**外**
+//   - 装箱单：  无 Logo、标题走 fB()、明细表头无副标题、合计在明细卡片**内**、
+//               备注是整宽无标签文本域、签名独立成区
 (function () {
   var SCHEMAS = {};
 
@@ -18,9 +20,28 @@
     return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // 分区标题：页面可以用自己的包装函数（如 fB(zh,en)），保证新旧 HTML 一致
+  function titleText(ctx, zh, en) {
+    var one = ctx.isZh ? zh : en;
+    // 页面包装函数（如装箱单的 fB）只吃一个主标题，第二参传空串 —— 原页面就是这么调的
+    if (typeof ctx.titleFn === 'function') return ctx.titleFn(one, '');
+    return one;
+  }
+
+  // 合计：优先用页面自己的合计函数（装箱单的 plTotalsHtml 会返回整块 HTML）
+  function totalsHtml(ctx, d, isZh, isFld) {
+    if (typeof ctx.totalsHtml === 'function') {
+      var h = ctx.totalsHtml();
+      return h || '';
+    }
+    if (typeof ctx.totals === 'function') {
+      var rows = ctx.totals(d, isZh, isFld);
+      if (rows && rows.length && typeof totalsSummaryHtml === 'function') return totalsSummaryHtml(rows);
+    }
+    return '';
+  }
+
   // -------- 表单渲染 --------
-  // ctx 由页面提供：data / isZh / isFld / tr / setter / itemSetter / addItem / removeItem
-  //   helpers：页面自己的 labelInput / labelInputDate / labelSelect（复用它的 markup，先求一致）
   function renderForm(dt, ctx) {
     var s = SCHEMAS[dt];
     if (!s) return '';
@@ -28,10 +49,10 @@
     var H = ctx.helpers || {};
     var html = '';
 
-    // 1) Logo 区块（目前只有商业发票用到）
+    // 1) Logo 区块（只有部分单据用到）
     if (s.logo && isFld('logo')) {
       html += '<div class="section-card">';
-      html += '<h3>' + (isZh ? '企业信息 & Logo' : 'Company Info & Logo') + '</h3>';
+      html += '<h3>' + titleText(ctx, '企业信息 & Logo', 'Company Info & Logo') + '</h3>';
       html += '<div class="logo-upload">';
       html += '  <div class="logo-upload-label">' + (tr.logoLabel || '') + '</div>';
       html += '  <div style="display:flex;align-items:center;gap:12px;">';
@@ -50,111 +71,126 @@
       html += '  </div></div></div>';
     }
 
-    // 2) 普通分区块
-    (s.sections || []).forEach(function (sec) {
+    // 2) 普通分区块（sections 与 sectionsAfter 共用同一套渲染）
+    function renderSection(sec) {
       var visible = sec.fields.some(function (f) { return isFld(f.key); });
-      if (!visible) return;
-      html += '<div class="section-card"' + (sec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
-      html += '<h3>' + (isZh ? sec.titleZh : sec.titleEn) + '</h3>';
-      html += '<div class="field-grid" style="grid-template-columns:' + sec.grid + ';">';
+      if (!visible) return '';
+      var out = '<div class="section-card"' + (sec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
+      var title = titleText(ctx, sec.titleZh, sec.titleEn);
+      if (title) out += '<h3>' + title + '</h3>';
+      out += '<div class="field-grid" style="grid-template-columns:' + sec.grid + ';">';
       sec.fields.forEach(function (f) {
         if (!isFld(f.key)) return;
-        html += fieldHtml(f, d, isZh, H, ctx, sec.requiredStyle);
+        out += fieldHtml(f, d, isZh, H, ctx);
       });
-      html += '</div></div>';
-    });
+      out += '</div></div>';
+      return out;
+    }
+    (s.sections || []).forEach(function (sec) { html += renderSection(sec); });
 
     // 3) 明细表
-    var cols = (s.items && s.items.cols) ? s.items.cols.filter(function (c) { return isFld(c.key); }) : [];
+    var it = s.items || {};
+    var cols = (it.cols || []).filter(function (c) { return isFld(c.key); });
     if (cols.length > 0) {
-      html += '<div class="section-card" style="margin-top:16px;">';
-      html += '<h3>' + (isZh ? s.items.titleZh : s.items.titleEn) + '</h3>';
+      html += '<div class="section-card"' + (it.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
+      html += '<h3>' + titleText(ctx, it.titleZh, it.titleEn) + '</h3>';
       html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-      html += '<p style="font-size:13px;color:var(--text-muted);">' + (isZh ? s.items.hintZh : s.items.hintEn) + '</p>';
+      html += '<p style="font-size:13px;color:var(--text-muted);">' + (isZh ? it.hintZh : it.hintEn) + '</p>';
       html += '<button class="btn btn-success btn-sm" onclick="' + (ctx.addItem || '') + '">' + (tr.addItem || '+ Add Item') + '</button>';
-      html += '</div><div class="items-table-container"><table class="items-table">';
-      html += '<thead><tr><th>#</th>';
+      html += '</div><div class="items-table-container"><table class="items-table"><thead><tr><th>#</th>';
       cols.forEach(function (c) {
-        html += '<th>' + (isZh ? c.labelCn : c.label) + '<span class="col-label-cn">' + (isZh ? c.subCn : c.subEn) + '</span></th>';
+        var th = isZh ? (c.labelCn || c.label) : c.label;
+        // 副标题（CI 有、PL 没有）由 schema 控制，别硬加
+        if (it.subLabel !== false) {
+          th += '<span class="col-label-cn">' + (isZh ? (c.subCn || c.labelCn) : (c.subEn || c.label)) + '</span>';
+        }
+        html += '<th>' + th + '</th>';
       });
       html += '<th>' + (isZh ? '操作' : 'Action') + '</th></tr></thead><tbody>';
-      (d.items || []).forEach(function (item, idx) {
+      var rows = d.items || [];
+      rows.forEach(function (item, idx) {
         html += '<tr><td class="row-number">' + (idx + 1) + '</td>';
         cols.forEach(function (c) {
           var val = esc(item[c.field] || '');
           var oc = ctx.itemSetter + '(' + idx + ',\'' + c.field + '\',this.value)';
           if (c.type === 'textarea') {
-            html += '<td class="description-cell"><textarea class="input-field input-field-sm" rows="3" onchange="' + oc + '">' + val + '</textarea></td>';
-          } else if (c.type === 'number' && (c.key === 'items.qty' || c.key === 'items.pkgs')) {
-            html += '<td><input class="input-field input-field-xs text-center" type="number" min="0" value="' + val + '" onchange="' + oc + '"></td>';
+            html += '<td class="description-cell"><textarea class="input-field input-field-sm" rows="' + (it.textareaRows || 3) + '" onchange="' + oc + '">' + val + '</textarea></td>';
           } else if (c.type === 'number') {
-            html += '<td><input class="input-field input-field-xs text-right" type="number" min="0" step="0.01" value="' + val + '" onchange="' + oc + '"></td>';
+            var cls = c.align ? ' text-' + c.align : '';
+            var step = c.step ? ' step="' + c.step + '"' : '';
+            html += '<td><input class="input-field input-field-xs' + cls + '" type="number" min="0"' + step + ' value="' + val + '" onchange="' + oc + '"></td>';
           } else {
-            html += '<td><input class="input-field input-field-xs" value="' + val + '" onchange="' + oc + '"></td>';
+            var cls2 = c.align ? ' ' + (c.align === 'center' ? 'text-center' : 'text-right') : '';
+            html += '<td><input class="input-field input-field-xs' + cls2 + '" value="' + val + '" onchange="' + oc + '"></td>';
           }
         });
-        var dis = (d.items || []).length <= 1 ? 'disabled' : '';
+        var dis = rows.length <= 1 ? 'disabled' : '';
         html += '<td class="actions"><button class="btn btn-danger" onclick="' + ctx.removeItem + '(' + idx + ')" ' + dis + '>&times;</button></td></tr>';
       });
-      html += '</tbody></table></div></div>';
+      html += '</tbody></table></div>';
+      // 合计位置也是逐页不同的：CI 在卡片外，PL 在卡片内（它的增量刷新依赖这个位置）
+      if (it.totalsInside) html += totalsHtml(ctx, d, isZh, isFld);
+      html += '</div>';
     }
 
-    // 4) 合计（一律由明细现算，页面把算法作为函数传进来）
-    if (typeof ctx.totals === 'function') {
-      var rows = ctx.totals(d, isZh, isFld);
-      if (rows && rows.length) html += (typeof totalsSummaryHtml === 'function')
-        ? totalsSummaryHtml(rows)
-        : '';
+    // 4) 合计（不在明细卡片内时，单独输出）
+    if (!it.totalsInside) {
+      var tb = totalsHtml(ctx, d, isZh, isFld);
+      if (tb) html += tb;
     }
 
-    // 5) 声明与签名
+    // 5) 声明 / 签名 / 备注
     var dec = s.declaration;
     if (dec) {
-      var anyDec = dec.fields.some(function (f) { return isFld(f.key); });
+      var anyDec = (dec.fields || []).some(function (f) { return isFld(f.key); })
+        || (dec.textareas || []).some(function (t) { return isFld(t.key); });
       if (anyDec) {
-        html += '<div class="section-card" style="margin-top:16px;">';
-        html += '<h3>' + (isZh ? dec.titleZh : dec.titleEn) + '</h3>';
+        html += '<div class="section-card"' + (dec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
+        var decTitle = titleText(ctx, dec.titleZh, dec.titleEn);
+        if (decTitle) html += '<h3>' + decTitle + '</h3>';
         (dec.textareas || []).forEach(function (t) {
           if (!isFld(t.key)) return;
-          html += '<div class="form-label">' + (isZh ? t.zh : t.en) + (t.required ? ' <span style="color:#dc2626;">*</span>' : '') + '</div>';
-          html += '<textarea class="input-field" rows="' + (t.rows || 2) + '" onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">' + esc(d[t.field]) + '</textarea>';
+          var lab = isZh ? t.zh : t.en;
+          if (lab) html += '<div class="form-label">' + lab + (t.required ? ' <span style="color:#dc2626;">*</span>' : '') + '</div>';
+          html += '<textarea class="input-field" rows="' + (t.rows || 2) + '"' + (t.wide ? ' style="width:100%;"' : '') + ' onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">' + esc(d[t.field]) + '</textarea>';
         });
-        html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:12px;">';
-        (dec.fields || []).forEach(function (f) {
-          if (!isFld(f.key)) return;
-          html += fieldHtml(f, d, isZh, H, ctx, 'helper');
-        });
-        html += '</div></div>';
+        if ((dec.fields || []).length) {
+          html += '<div class="field-grid" style="grid-template-columns:' + (dec.grid || 'repeat(auto-fit, minmax(180px, 1fr))') + (dec.textareas && dec.textareas.length ? ';margin-top:12px;' : '') + '">';
+          dec.fields.forEach(function (f) {
+            if (!isFld(f.key)) return;
+            html += fieldHtml(f, d, isZh, H, ctx);
+          });
+          html += '</div>';
+        }
+        html += '</div>';
       }
     }
+
+    // 6) 备注/声明之后的分区（例如装箱单的签名块）
+    (s.sectionsAfter || []).forEach(function (sec) { html += renderSection(sec); });
 
     return html;
   }
 
-  // 单个字段：requiredStyle = 'raw'（发票里发货人/收货人那种手写 label）| 'helper'（用页面 labelInput）
-  function fieldHtml(f, d, isZh, H, ctx, style) {
+  // 单个字段：优先用页面自己的 helper（labelInput / lI / lID …），保证 markup 与原来一致
+  function fieldHtml(f, d, isZh, H, ctx) {
     var label = isZh ? f.zh : f.en;
     var ph = (isZh ? f.phZh : f.phEn) || '';
-    var star = f.required ? ' <span style="color:#dc2626;">*</span>' : '';
 
-    if (f.type === 'select' && f.options && H.labelSelect) {
+    if (f.type === 'select' && f.options && H.select) {
       var opts = (f.options === 'currency')
         ? (window.CURRENCIES || []).map(function (c) { return [c, typeof currencyLabel === 'function' ? currencyLabel(c, isZh) : c]; })
         : f.options(isZh);
-      return H.labelSelect(label, d[f.field], f.field, opts);
+      return H.select(label, d[f.field], f.field, opts);
     }
-    if (style === 'raw') {
-      var h = '<div class="form-label">' + label + star + '</div>';
-      if (f.type === 'textarea') {
-        h += '<textarea class="input-field" rows="' + (f.rows || 2) + '" onchange="' + ctx.setter + '(\'' + f.field + '\',this.value)" placeholder="' + esc(ph) + '">' + esc(d[f.field]) + '</textarea>';
-      } else {
-        h += '<input class="input-field"' + (f.type === 'tel' ? ' type="tel"' : '') + ' value="' + esc(d[f.field]) + '" onchange="' + ctx.setter + '(\'' + f.field + '\',this.value)" placeholder="' + esc(ph) + '">';
-      }
-      return h;
+    if (f.type === 'date' && H.date) return H.date(label, d[f.field], f.field);
+    if (H.input) return H.input(label, d[f.field], f.field, ph);
+
+    // 页面没提供 helper 时的兜底：保证引擎独立可用
+    if (f.type === 'textarea') {
+      return '<div><div class="form-label">' + label + '</div><textarea class="input-field" rows="' + (f.rows || 2)
+        + '" onchange="' + ctx.setter + '(\'' + f.field + '\',this.value)" placeholder="' + esc(ph) + '">' + esc(d[f.field]) + '</textarea></div>';
     }
-    if (f.type === 'date' && H.labelInputDate) return H.labelInputDate(label, d[f.field], f.field);
-    if (H.labelInput) return H.labelInput(label, d[f.field], f.field, ph);
-    // 页面没提供 helper 时的兜底（保证引擎独立可用）
     return '<div><div class="form-label">' + label + '</div>'
       + '<input class="input-field" value="' + esc(d[f.field]) + '" onchange="' + ctx.setter + '(\'' + f.field + '\',this.value)" placeholder="' + esc(ph) + '"></div>';
   }
