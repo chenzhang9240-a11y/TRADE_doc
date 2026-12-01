@@ -302,6 +302,8 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 |---|---|
 | 商业发票的**表单**（Edit 页） | ✅ 由 `doc-engine.js` 渲染，`?engine=1` 才生效 |
 | 装箱单的**表单**（Edit 页） | ✅ 同上，第二页验证通用性 |
+| 形式发票的**表单**（Edit 页） | ✅ 同上，第三页 |
+| 详细装箱单的**表单**（Edit 页） | ✅ 同上，第四页（结构最复杂） |
 | 商业发票的**预览**（Preview 页 → PDF/打印） | ❌ **完全不碰**，仍走页面原代码 |
 | 其它 18 个页面 | ❌ 不动 |
 
@@ -319,6 +321,8 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | `doc-engine.js` | 通用渲染器。输入 schema + 上下文（data / isFld / setter / 合计函数），输出表单 HTML |
 | `schema-commercial-invoice.js` | 商业发票的字段描述：4 个分区 + 11 个明细列 + 声明签名区 |
 | `schema-packing-list.js` | 装箱单：3 个分区 + 9 个明细列 + 备注 + 签名（sectionsAfter） |
+| `schema-proforma-invoice.js` | 形式发票：3 个分区 + 8 个明细列 + 声明签名（alwaysShow、只读金额列） |
+| `schema-commercial-packing-list.js` | 详细装箱单：整宽地址 + 两列运输区 + 15 列明细 + summary（合计/备注/签署合一） |
 | `tests/_fixtures/ci-preview.html` | 商业发票预览金标准快照（3718 bytes），守住"导出不许变" |
 | `tests/_fixtures/pl-preview.html` | 装箱单预览金标准快照（3387 bytes） |
 | `tests/ci-engine.spec.js` | 5 条：结构等价 / 编辑能存 / 两种模式下预览都与快照相等 / 模板弹窗可用 |
@@ -348,3 +352,20 @@ setter 名字集合、分区标题与顺序、明细列、明细行数、合计�
 实测（示例数据，两种模式逐项相同）：字段 37 个 / setter `[_plItem,_plSet]` /
 分区 6 个（发货人、收货人、装运信息、货品明细、备注、签名）/ 明细 11 列 /
 合计「总件数70 总净重205.00 总毛重235.00 总体积3.70 CBM」。
+
+### 第 3–4 页：形式发票 + 详细装箱单
+
+到这一版为止，**4 张单据**的表单都能由同一份引擎渲染（`?engine=1`）：
+
+| 单据 | 结构特点 | 引擎新增能力 |
+|---|---|---|
+| 形式发票 PI | Logo 是页面自己一套 markup；卖方/买方/发票信息**不受模板控制**；金额列只读 | `ctx.logoBlock`、`alwaysShow`、`items.ignoreVisibility`、列级 `readonly` |
+| 详细装箱单 CPL | 地址横跨两列；运输区是**两列布局**；15 列要横向滚动；合计/备注/签署合成一块 | `f.full`、`sec.twoCol` + `groups`、`items.scrollX`、`summary` 复合块 |
+
+实测（示例数据，两种模式逐项相同）：
+
+- PI：字段 39 / setter `[_piItem,_piSet]` / 6 个分区 / 9 列明细 / 合计「总数量700 总金额2910.00」/ 只读 2 个 / 文件输入 1 个
+- CPL：字段 51 / setter `[_plItem,_plSet]` / 4 个分区 / 17 列表头 / 合计「总件数90 总净重310.00 总毛重345.00 总体积0.180 CBM」/ 整宽字段 2 个 / 横向滚动 ✓
+
+四份预览金标准（CI 3718 / PL 3387 / PI 2553 / CPL 4535 bytes）都在
+`tests/_fixtures/`，两种模式下逐字符比对 —— 导出模板始终没被碰过。

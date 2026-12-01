@@ -85,6 +85,8 @@
 <div class="clear-modal hidden" id="clear-modal"><div class="clear-modal-content"><div class="clear-modal-title" id="clear-title"></div><div class="clear-modal-msg" id="clear-msg"></div><div class="clear-modal-actions"><button class="btn btn-secondary btn-sm" id="btn-cancel-clear"></button><button class="btn btn-danger" id="btn-confirm-clear"></button></div></div></div><div class="clear-modal hidden" id="tmpl-modal"><div class="clear-modal-content" style="max-width:640px;max-height:80vh;overflow-y:auto;"><div class="clear-modal-content"><div class="clear-modal-title" id="tmpl-modal-title"></div><div id="tmpl-modal-body" style="margin-bottom:16px;"></div><div class="clear-modal-actions"><button class="btn btn-secondary btn-sm" id="btn-tmpl-modal-cancel"></button><button class="btn btn-primary" id="btn-tmpl-modal-save"></button></div></div></div></div>
 <script src="common.js"></script>
 <script src="orders.js"></script>
+<script src="doc-engine.js"></script>
+<script src="schema-commercial-packing-list.js"></script>
 <script src="excel-export.js"></script>
 <script>
 var DT='commercial_packing_list',DT_META=DOC_META[DT],lang=getLang(),dark=isDark(),previewLang='en',data=null,showClearConfirm=false;
@@ -183,6 +185,37 @@ function renderForm(){
   var excelBtn=document.getElementById('btn-excel');if(excelBtn){excelBtn.textContent=tr.exportExcel;excelBtn.onclick=function(){doExportExcel(DT,data);};}
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
   var h='';
+  // ===== 统一引擎试点（?engine=1）=====
+  // 只接管表单。预览/导出仍走下面的原代码，加不加开关导出的东西都一样。
+  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+    var engHtml = DOC_ENGINE.renderForm(DT, {
+      data: d, isZh: isZh, isFld: isFld, tr: tr,
+      titleFn: fB,
+      setter: 'window._plSet', itemSetter: 'window._plItem',
+      addItem: 'window._plAddItem()', removeItem: 'window._plRemoveItem',
+      helpers: { input: lI, date: lID, textarea: lA },
+      totals: function (doc, zh, fld) {
+        var items = doc.items || [];
+        var cP = 0, cN = 0, cG = 0, cM = 0;
+        items.forEach(function (it) {
+          cP += parseFloat(it.numberOfPkgs) || 0;
+          cN += parseFloat(it.totalNetWeight) || 0;
+          cG += parseFloat(it.totalGrossWeight) || 0;
+          cM += parseFloat(it.measurementCBM) || 0;
+        });
+        var rows = [];
+        if (fld('totals.totalPkgs')) rows.push({ label: zh ? '总件数' : 'Total Packages', value: cP > 0 ? String(cP) : '' });
+        if (fld('totals.totalNetWeight')) rows.push({ label: (zh ? '总净重' : 'Total Net Weight') + ' (kg)', value: cN > 0 ? cN.toFixed(2) : '' });
+        if (fld('totals.totalGrossWeight')) rows.push({ label: (zh ? '总毛重' : 'Total Gross Weight') + ' (kg)', value: cG > 0 ? cG.toFixed(2) : '' });
+        if (fld('totals.totalMeasurement')) rows.push({ label: zh ? '总体积' : 'Total Measurement', value: cM > 0 ? cM.toFixed(3) + ' CBM' : '' });
+        return rows;
+      }
+    });
+    if (engHtml !== null) {
+      document.getElementById('form-container').innerHTML = engHtml;
+      return;
+    }
+  }
   h+='<div class="section-card"><h3>'+fB(isZh?'发货人与收货人':'Shipper & Consignee','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
   if(isFld('shipper.shipperName'))h+=lI(isZh?'发货人名称':'Shipper Name',d.shipperName,'shipperName','');
   if(isFld('shipper.shipperCompany'))h+=lI(isZh?'发货公司':'Shipper Company',d.shipperCompany,'shipperCompany','');
@@ -422,6 +455,8 @@ window._plDeleteSnap=function(id){deleteSnapshot(DT,id);renderHistory();};window
 
 function lI(l,v,f,p){return '<div><div class="form-label">'+l+'</div><input class="input-field" value="'+esc(v)+'" onchange="window._plSet(\''+f+'\',this.value)" placeholder="'+(p||'')+'"></div>';}
 function lID(l,v,f){return '<div><div class="form-label">'+l+'</div><input class="input-field" type="date" value="'+esc(v)+'" onchange="window._plSet(\''+f+'\',this.value)"></div>';}
+// 地址这种整宽文本域（统一引擎也会用同一个 helper，保证 markup 一致）
+function lA(l,v,f){return '<div><div class="form-label">'+l+'</div><textarea class="input-field" rows="2" onchange="window._plSet(\''+f+'\',this.value)">'+esc(v)+'</textarea></div>';}
 function loadSample(){var s=getDefaultDoc(DT);s.shipperName='Zhang Wei';s.shipperCompany='Shanghai Export Co., Ltd.';
 s.shipperAddress='No.123 Zhangjiang Rd, Pudong, Shanghai, China';
 s.consigneeName='John Smith';s.consigneeCompany='ABC Trading LLC';
