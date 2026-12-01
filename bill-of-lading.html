@@ -86,6 +86,8 @@
 <div class="tmpl-modal hidden" id="tmpl-modal"><div class="tmpl-modal-overlay"></div><div class="tmpl-modal-content"><div class="tmpl-modal-header"><span id="tmpl-modal-title"></span><button class="btn btn-secondary btn-sm" onclick="window._tmplCloseModal()">✕</button></div><div class="tmpl-modal-body" id="tmpl-modal-body"></div><div class="tmpl-modal-footer"><button class="btn btn-primary" onclick="window._doSaveTmplFromModal()" id="btn-tmpl-save"></button></div></div></div>
 <script src="common.js"></script>
 <script src="orders.js"></script>
+<script src="doc-engine.js"></script>
+<script src="schema-bill-of-lading.js"></script>
 <script src="excel-export.js"></script>
 <script>
 // ===== Constants & State =====
@@ -338,6 +340,29 @@ function renderForm(){
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
 
   var h='';
+
+  // ===== 统一引擎试点（?engine=1）=====
+  // 只接管表单。预览/导出仍走下面的原代码。
+  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+    var engHtml = DOC_ENGINE.renderForm(DT, {
+      data: d, isZh: isZh, isFld: isFld, tr: tr,
+      titleFn: fB,
+      setter: 'window._blSet', itemSetter: 'window._blItem',
+      addItem: 'window._blAddItem()', removeItem: 'window._blRemoveItem',
+      helpers: { input: lI, date: lID },
+      totals: function (doc, zh, fld) {
+        var rows = [];
+        if (fld('totals.totalPkgs')) rows.push({ label: zh ? '总件数' : 'Total Packages', value: doc.totalPkgs });
+        if (fld('totals.totalGrossWeight')) rows.push({ label: zh ? '总毛重' : 'Total G.W.', value: doc.totalGrossWeight });
+        if (fld('totals.totalMeasurement')) rows.push({ label: zh ? '总体积' : 'Total Meas.', value: doc.totalMeasurement });
+        return rows;
+      }
+    });
+    if (engHtml !== null) {
+      document.getElementById('form-container').innerHTML = engHtml;
+      return;
+    }
+  }
   // 1. B/L Info
   h+='<div class="section-card"><h3>'+fB(isZh?'提单信息':'B/L Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">';
   if(isFld('header.blNo'))h+=lI(isZh?'提单号':'B/L No.',d.blNo,'blNo','');

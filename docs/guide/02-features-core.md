@@ -308,6 +308,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | 销售合同的**表单**（Edit 页） | ✅ 同上，第六页 |
 | 保险单 / 原产地证 / 报关单（Edit 页） | ✅ 同上，第七～九页（这三页没有模板系统，字段无条件渲染） |
 | 受益人证明 / 熏蒸证明 / 检验证明（Edit 页） | ✅ 同上，第十～十二页（只有检验证明有明细表） |
+| 提单（Edit 页） | ✅ 同上，第十三页（**唯一有两张重复表**：货品明细 + 集装箱） |
 | 商业发票的**预览**（Preview 页 → PDF/打印） | ❌ **完全不碰**，仍走页面原代码 |
 | 其它 18 个页面 | ❌ 不动 |
 
@@ -331,6 +332,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | `schema-trade-contract.js` | 销售合同：整宽条款 + 两列带 h4 的签署块（signatureBlocks） |
 | `schema-insurance-policy.js` / `schema-certificate-of-origin.js` / `schema-customs-declaration.js` | 保险单 / 原产地证 / 报关单：整页 `alwaysShow`（无模板系统），报关单合计在明细卡片内 |
 | `schema-beneficiary-certificate.js` / `schema-fumigation-certificate.js` / `schema-inspection-certificate.js` | 受益人 / 熏蒸 / 检验证明：无明细或 6 列明细，均无合计 |
+| `schema-bill-of-lading.js` | 提单：5 个信息分区 + 货品明细 + **集装箱第二张表**（`extraTables`）+ 汇总与签发 |
 | `tests/_fixtures/ci-preview.html` | 商业发票预览金标准快照（3718 bytes），守住"导出不许变" |
 | `tests/_fixtures/pl-preview.html` | 装箱单预览金标准快照（3387 bytes） |
 | `tests/ci-engine.spec.js` | 5 条：结构等价 / 编辑能存 / 两种模式下预览都与快照相等 / 模板弹窗可用 |
@@ -377,3 +379,19 @@ setter 名字集合、分区标题与顺序、明细列、明细行数、合计�
 
 四份预览金标准（CI 3718 / PL 3387 / PI 2553 / CPL 4535 bytes）都在
 `tests/_fixtures/`，两种模式下逐字符比对 —— 导出模板始终没被碰过。
+
+### 第 13 页：提单 —— 唯一有两张重复表的单据
+
+提单逼出了引擎最后一项能力：**第二张重复表**。
+
+| 表 | 数据键 | 增删 | 单元格 setter |
+|---|---|---|---|
+| 货品明细 | `d.items` | `_blAddItem` / `_blRemoveItem` | `_blItem` |
+| 集装箱信息 | `d.containers` | `_blAddContainer` / `_blRemoveContainer` | `_blContainerItem` |
+
+用 `s.extraTables` 表达：一张表只需声明数据键、列、增删函数名和 setter 名。
+另外顺带支持了声明区里的三件小事：斜体文本域（大写件数）、
+自定义 placeholder、以及单行 input（运费支付地）。
+
+实测（示例数据）：字段 52 / 3 种 setter / 8 个分区 / 两张表（7 列×2 行、6 列×1 行）/
+合计「总件数70 总毛重235.00 KG 总体积3.700 CBM」/ 斜体 1 处 / placeholder 1 个 —— 全部相等。

@@ -163,6 +163,35 @@
       html += '</div>';
     }
 
+    // 2.5) 附加的重复表（提单的"集装箱信息"就是第二张表，不是 items）
+    (s.extraTables || []).forEach(function (spec) {
+      var tcols = (spec.cols || []).filter(function (c) { return spec.ignoreVisibility ? true : isFld(c.key); });
+      if (!tcols.length) return;
+      var tRows = (d[spec.rowsKey] || []);
+      html += '<div class="section-card"' + (spec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
+      html += '<h3>' + titleText(ctx, spec.titleZh, spec.titleEn) + '</h3>';
+      html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
+      html += '<p style="font-size:13px;color:var(--text-muted);">' + (isZh ? spec.hintZh : spec.hintEn) + '</p>';
+      html += '<button class="btn btn-success btn-sm" onclick="' + spec.add + '">' + (isZh ? spec.addLabelZh : spec.addLabelEn) + '</button>';
+      html += '</div><div class="items-table-container"><table class="items-table"><thead><tr>';
+      tcols.forEach(function (c) {
+        html += '<th>' + (isZh ? (c.labelCn || c.label) : c.label) + '</th>';
+      });
+      html += '<th>' + (isZh ? '操作' : 'Action') + '</th></tr></thead><tbody>';
+      tRows.forEach(function (row, idx) {
+        html += '<tr>';
+        tcols.forEach(function (c) {
+          var val = esc(row[c.field] || '');
+          var oc = spec.setter + '(' + idx + ',\'' + c.field + '\',this.value)';
+          var cls = 'input-field input-field-xs' + (c.align ? ' text-' + c.align : '');
+          html += '<td><input class="' + cls + '" value="' + val + '" onchange="' + oc + '"></td>';
+        });
+        var tdis = tRows.length <= 1 ? 'disabled' : '';
+        html += '<td class="actions"><button class="btn btn-danger" onclick="' + spec.remove + '(' + idx + ')" ' + tdis + '>&times;</button></td></tr>';
+      });
+      html += '</tbody></table></div></div>';
+    });
+
     // 3) 合计（不在明细卡片内时单独输出）
     if (!it.totalsInside && !s.summary) {
       var tb = totalsHtml(ctx, d, isZh, isFld);
@@ -207,8 +236,16 @@
           if (!decShow(t.key)) return;
           var lab = isZh ? t.zh : t.en;
           if (lab) html += '<div class="form-label">' + lab + (t.required ? ' <span style="color:#dc2626;">*</span>' : '') + '</div>';
-          html += '<textarea class="input-field" rows="' + (t.rows || 2) + '"' + (t.wide ? ' style="width:100%;"' : '')
-            + ' onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">' + esc(d[t.field]) + '</textarea>';
+          if (t.type === 'input') {
+            html += '<input class="input-field" value="' + esc(d[t.field]) + '"'
+              + (t.placeholder ? ' placeholder="' + esc(t.placeholder) + '"' : '')
+              + ' onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">';
+          } else {
+            html += '<textarea class="input-field" rows="' + (t.rows || 2) + '"' + (t.wide ? ' style="width:100%;"' : '')
+              + (t.placeholder ? ' placeholder="' + esc(t.placeholder) + '"' : '')
+              + (t.textStyle ? ' style="font-style:' + t.textStyle + ';"' : '')
+              + ' onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">' + esc(d[t.field]) + '</textarea>';
+          }
         });
         if ((dec.fields || []).length) {
           html += '<div class="field-grid" style="grid-template-columns:' + (dec.grid || 'repeat(auto-fit, minmax(180px, 1fr))')
