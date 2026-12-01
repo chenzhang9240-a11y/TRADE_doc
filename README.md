@@ -135,4 +135,4 @@ npm run test:report  # 打开上一次的 HTML 报告
 
 ## License
 
-MIT
+MIT — 见 [LICENSE](LICENSE)。
