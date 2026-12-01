@@ -86,7 +86,7 @@
     summary: {
       titleZh: '汇总与签署', titleEn: 'Totals & Signature',
       textareas: [
-        { key: 'remarks.text', field: 'remarks', zh: '装箱备注', en: 'Packing Remarks', rows: 2, wide: true }
+        { key: 'remarks.text', field: 'packingRemarks', zh: '装箱备注', en: 'Packing Remarks', rows: 2, wide: true }
       ],
       grid: 'repeat(auto-fit, minmax(180px, 1fr))',
       fields: [

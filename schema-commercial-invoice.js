@@ -19,9 +19,9 @@
         marginTop: false,
         requiredStyle: 'raw',
         fields: [
-          { key: 'shipper.company', field: 'shipperCompany', zh: '公司', en: 'Company', required: true },
+          { key: 'shipper.company', field: 'shipperCompany', zh: '公司', en: 'Company', required: true, phZh: '公司名称', phEn: 'Company name' },
           { key: 'shipper.address', field: 'shipperAddress', zh: '地址', en: 'Address', type: 'textarea', rows: 2, required: true },
-          { key: 'shipper.name', field: 'shipperName', zh: '联系人', en: 'Contact Person' },
+          { key: 'shipper.name', field: 'shipperName', zh: '联系人', en: 'Contact Person', phZh: '联系人姓名', phEn: 'Contact name' },
           { key: 'shipper.phone', field: 'shipperPhone', zh: '电话', en: 'Phone', type: 'tel', phZh: '+86', phEn: '+86' },
           { key: 'shipper.taxId', field: 'shipperTaxId', zh: '税号', en: 'Tax ID', phZh: 'VAT / GST / EIN', phEn: 'VAT / GST / EIN' }
         ]
@@ -33,9 +33,9 @@
         grid: 'repeat(auto-fit, minmax(220px, 1fr))',
         requiredStyle: 'raw',
         fields: [
-          { key: 'consignee.company', field: 'consigneeCompany', zh: '公司', en: 'Company', required: true },
+          { key: 'consignee.company', field: 'consigneeCompany', zh: '公司', en: 'Company', required: true, phZh: '公司名称', phEn: 'Company name' },
           { key: 'consignee.address', field: 'consigneeAddress', zh: '地址', en: 'Address', type: 'textarea', rows: 2, required: true },
-          { key: 'consignee.name', field: 'consigneeName', zh: '联系人', en: 'Contact Person' },
+          { key: 'consignee.name', field: 'consigneeName', zh: '联系人', en: 'Contact Person', phZh: '联系人姓名', phEn: 'Contact name' },
           { key: 'consignee.phone', field: 'consigneePhone', zh: '电话', en: 'Phone', type: 'tel', phZh: '+1', phEn: '+1' },
           { key: 'consignee.taxId', field: 'consigneeTaxId', zh: '税号', en: 'Tax ID', phZh: 'Tax ID', phEn: 'Tax ID' }
         ]

@@ -20,6 +20,7 @@ async function structure(page, url) {
       onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
       setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
         .filter(Boolean).map((m) => m[1]))].sort(),
+        fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
       sections: [...f.querySelectorAll('.section-card h3')].map((x) => x.textContent.trim()),
       cols: [...f.querySelectorAll('.items-table thead th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
       rows: f.querySelectorAll('.items-table tbody tr').length,
@@ -31,13 +32,14 @@ async function structure(page, url) {
 }
 
 test.describe('统一引擎 · 装箱单表单', () => {
-  test('引擎模式与默认模式的表单结构等价', async ({ page }) => {
+  test('旧实现与默认模式的表单结构等价', async ({ page }) => {
     const base = await structure(page, '/packing-list.html');
-    const eng = await structure(page, '/packing-list.html?engine=1');
+    const eng = await structure(page, '/packing-list.html?legacy=1');
 
     expect(eng.fieldCount).toBe(base.fieldCount);
     expect(eng.onchangeCount).toBe(base.onchangeCount);
     expect(eng.setters, 'setter 必须还是 _plSet / _plItem').toEqual(base.setters);
+    expect(eng.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(base.fieldNames);
     expect(eng.sections).toEqual(base.sections);
     expect(eng.cols).toEqual(base.cols);
     expect(eng.rows).toBe(base.rows);
@@ -50,8 +52,8 @@ test.describe('统一引擎 · 装箱单表单', () => {
     expect(eng.sections).toContain('签名');
   });
 
-  test('引擎模式下改明细，合计走增量刷新且能存', async ({ page }) => {
-    await page.goto('/packing-list.html?engine=1');
+  test('默认（引擎）下改明细，合计走增量刷新且能存', async ({ page }) => {
+    await page.goto('/packing-list.html');
     await page.waitForTimeout(400);
     await page.click('#btn-load-sample');
     await page.waitForTimeout(500);
@@ -74,7 +76,7 @@ test.describe('统一引擎 · 装箱单表单', () => {
   test('导出模板不许变：预览与金标准快照逐字符相等（两种模式）', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN, 'utf8');
 
-    for (const url of ['/packing-list.html', '/packing-list.html?engine=1']) {
+    for (const url of ['/packing-list.html', '/packing-list.html?legacy=1']) {
       await page.goto(url);
       await page.waitForTimeout(400);
       await page.click('#btn-load-sample');
@@ -86,8 +88,8 @@ test.describe('统一引擎 · 装箱单表单', () => {
     }
   });
 
-  test('模板配置弹窗在引擎模式下照常工作', async ({ page }) => {
-    await page.goto('/packing-list.html?engine=1');
+  test('模板配置弹窗在默认（引擎）下照常工作', async ({ page }) => {
+    await page.goto('/packing-list.html');
     await page.waitForTimeout(400);
     await page.click('#btn-load-sample');
     await page.waitForTimeout(500);

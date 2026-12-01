@@ -30,6 +30,7 @@ async function structure(page, url) {
       onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
       setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
         .filter(Boolean).map((m) => m[1]))].sort(),
+        fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
       sections: [...f.querySelectorAll('.section-card h3')].map((x) => x.textContent.trim()),
       cols: [...f.querySelectorAll('.items-table thead th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
       rows: f.querySelectorAll('.items-table tbody tr').length,
@@ -43,12 +44,13 @@ async function structure(page, url) {
 }
 
 test.describe('统一引擎 · 形式发票表单', () => {
-  test('引擎模式与默认模式结构等价', async ({ page }) => {
+  test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
     const a = await structure(page, '/proforma-invoice.html');
-    const b = await structure(page, '/proforma-invoice.html?engine=1');
+    const b = await structure(page, '/proforma-invoice.html?legacy=1');
     expect(b.fieldCount).toBe(a.fieldCount);
     expect(b.onchangeCount).toBe(a.onchangeCount);
     expect(b.setters, 'setter 还是 _piSet / _piItem').toEqual(a.setters);
+    expect(b.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(a.fieldNames);
     expect(b.sections).toEqual(a.sections);
     expect(b.cols).toEqual(a.cols);
     expect(b.rows).toBe(a.rows);
@@ -60,7 +62,7 @@ test.describe('统一引擎 · 形式发票表单', () => {
 
   test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN.pi, 'utf8');
-    for (const url of ['/proforma-invoice.html', '/proforma-invoice.html?engine=1']) {
+    for (const url of ['/proforma-invoice.html', '/proforma-invoice.html?legacy=1']) {
       await load(page, url);
       await page.click('#tab-preview');
       await page.waitForTimeout(400);
@@ -69,8 +71,8 @@ test.describe('统一引擎 · 形式发票表单', () => {
     }
   });
 
-  test('引擎模式下改数量，金额与合计都跟着变', async ({ page }) => {
-    await load(page, '/proforma-invoice.html?engine=1');
+  test('默认（引擎）下改数量，金额与合计都跟着变', async ({ page }) => {
+    await load(page, '/proforma-invoice.html');
     const qty = page.locator('#form-container .items-table tbody tr').first().locator('input[onchange*="\'qty\'"]').first();
     await qty.fill('1000');
     await qty.blur();
@@ -87,9 +89,9 @@ test.describe('统一引擎 · 形式发票表单', () => {
 });
 
 test.describe('统一引擎 · 详细装箱单表单', () => {
-  test('引擎模式与默认模式结构等价', async ({ page }) => {
+  test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
     const a = await structure(page, '/commercial-packing-list.html');
-    const b = await structure(page, '/commercial-packing-list.html?engine=1');
+    const b = await structure(page, '/commercial-packing-list.html?legacy=1');
     expect(b.fieldCount).toBe(a.fieldCount);
     expect(b.onchangeCount).toBe(a.onchangeCount);
     expect(b.setters).toEqual(a.setters);
@@ -104,7 +106,7 @@ test.describe('统一引擎 · 详细装箱单表单', () => {
 
   test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN.cpl, 'utf8');
-    for (const url of ['/commercial-packing-list.html', '/commercial-packing-list.html?engine=1']) {
+    for (const url of ['/commercial-packing-list.html', '/commercial-packing-list.html?legacy=1']) {
       await load(page, url);
       await page.click('#tab-preview');
       await page.waitForTimeout(400);
@@ -113,8 +115,8 @@ test.describe('统一引擎 · 详细装箱单表单', () => {
     }
   });
 
-  test('引擎模式下改每箱数量，总数量与合计由 autoCalc 算出来', async ({ page }) => {
-    await load(page, '/commercial-packing-list.html?engine=1');
+  test('默认（引擎）下改每箱数量，总数量与合计由 autoCalc 算出来', async ({ page }) => {
+    await load(page, '/commercial-packing-list.html');
     const cell = page.locator('#form-container .items-table tbody tr').first().locator('input[onchange*="\'qtyPerPkg\'"]').first();
     await cell.fill('300');
     await cell.blur();

@@ -83,7 +83,7 @@
       titleZh: '条款与签名', titleEn: 'Terms & Signature',
       marginTop: false,
       textareas: [
-        { key: 'terms.text', field: 'terms', zh: '条款条件', en: 'Terms & Conditions', rows: 3 },
+        { key: 'terms.text', field: 'termsAndConditions', zh: '条款条件', en: 'Terms & Conditions', rows: 3 },
         { key: 'remarks.text', field: 'remarks', zh: '备注', en: 'Remarks', rows: 2 }
       ],
       grid: 'repeat(auto-fit, minmax(180px, 1fr))',

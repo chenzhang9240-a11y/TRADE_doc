@@ -290,7 +290,11 @@
 
     if (f.type === 'select' && f.options && H.select) {
       var opts = (f.options === 'currency')
-        ? (window.CURRENCIES || []).map(function (c) { return [c, typeof currencyLabel === 'function' ? currencyLabel(c, isZh) : c]; })
+        // 注意：CURRENCIES 在 common.js 里是 const 声明，**不会挂到 window 上**，
+        // 所以必须用裸标识符（typeof 保护），不能写 window.CURRENCIES
+        ? ((typeof CURRENCIES !== 'undefined' ? CURRENCIES : []).map(function (c) {
+            return [c, typeof currencyLabel === 'function' ? currencyLabel(c, isZh) : c];
+          }))
         : f.options(isZh);
       one = H.select(label, d[f.field], f.field, opts);
     } else if (f.type === 'date' && H.date) {
@@ -315,11 +319,23 @@
   window.DOC_ENGINE = {
     register: function (dt, schema) { SCHEMAS[dt] = schema; return this; },
     has: function (dt) { return !!SCHEMAS[dt]; },
-    enabled: function () { return /[?&]engine=1\b/.test(location.search); },
+    // 2026-12 起**默认启用**：13 页的表单都由引擎渲染。
+    //   ?legacy=1  → 强制走页面的旧 renderForm（出问题时的自救开关，至少留一个版本）
+    //   ?engine=0  → 同上（旧链接兼容）
+    //   ?engine=1  → 强制走引擎（本来也是默认，保留给测试/书签）
+    enabled: function () {
+      var q = location.search;
+      if (/[?&]legacy=1\b/.test(q)) return false;
+      if (/[?&]engine=0\b/.test(q)) return false;
+      return true;
+    },
     // 返回 null 表示"引擎不管这页"，调用方继续走原代码
     renderForm: function (dt, ctx) {
       if (!SCHEMAS[dt]) return null;
-      return renderForm(dt, ctx);
+      var out = renderForm(dt, ctx);
+      // 给测试用的标记：确认这一页确实由引擎渲染（只挂 window，不动 DOM）
+      window.__DOC_ENGINE_RENDERED = (window.__DOC_ENGINE_RENDERED || 0) + 1;
+      return out;
     },
     _schemas: SCHEMAS
   };

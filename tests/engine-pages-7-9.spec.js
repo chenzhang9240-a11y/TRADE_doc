@@ -29,6 +29,7 @@ async function structure(page, url) {
       onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
       setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
         .filter(Boolean).map((m) => m[1]))].sort(),
+        fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
       sections: [...f.querySelectorAll('.section-card h3')].map((x) => x.textContent.trim()),
       cols: [...f.querySelectorAll('.items-table thead th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
       rows: f.querySelectorAll('.items-table tbody tr').length,
@@ -40,12 +41,13 @@ async function structure(page, url) {
 
 for (const doc of DOCS) {
   test.describe(`统一引擎 · ${doc.name}表单`, () => {
-    test('引擎模式与默认模式结构等价', async ({ page }) => {
+    test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
       const a = await structure(page, '/' + doc.file);
-      const b = await structure(page, '/' + doc.file + '?engine=1');
+      const b = await structure(page, '/' + doc.file + '?legacy=1');
       expect(b.fieldCount).toBe(a.fieldCount);
       expect(b.onchangeCount).toBe(a.onchangeCount);
       expect(b.setters, `setter 还是 ${doc.setter} / ${doc.item}`).toEqual(a.setters);
+      expect(b.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(a.fieldNames);
       expect(b.sections, '分区与顺序一致').toEqual(a.sections);
       expect(b.cols, '明细列一致').toEqual(a.cols);
       expect(b.rows).toBe(a.rows);
@@ -55,7 +57,7 @@ for (const doc of DOCS) {
 
     test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
       const golden = fs.readFileSync(path.join(__dirname, '_fixtures', doc.tag + '-preview.html'), 'utf8');
-      for (const url of ['/' + doc.file, '/' + doc.file + '?engine=1']) {
+      for (const url of ['/' + doc.file, '/' + doc.file + '?legacy=1']) {
         await load(page, url);
         await page.click('#tab-preview');
         await page.waitForTimeout(400);
@@ -63,8 +65,8 @@ for (const doc of DOCS) {
       }
     });
 
-    test('引擎模式下编辑能存（setter 接得上）', async ({ page }) => {
-      await load(page, '/' + doc.file + '?engine=1');
+    test('默认（引擎）下编辑能存（setter 接得上）', async ({ page }) => {
+      await load(page, '/' + doc.file + '');
       const first = page.locator('#form-container .items-table tbody tr').first();
       const input = first.locator('input').first();
       await input.fill('ENGINE-TEST');

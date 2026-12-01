@@ -28,6 +28,7 @@ async function structure(page, url) {
       onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
       setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
         .filter(Boolean).map((m) => m[1]))].sort(),
+        fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
       sections: [...f.querySelectorAll('.section-card h3')].map((x) => x.textContent.trim()),
       cols: [...f.querySelectorAll('.items-table thead th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
       colWidths: [...f.querySelectorAll('.items-table thead th')].map((x) => x.getAttribute('style') || ''),
@@ -41,12 +42,13 @@ async function structure(page, url) {
 }
 
 test.describe('统一引擎 · 商业报价单表单', () => {
-  test('引擎模式与默认模式结构等价', async ({ page }) => {
+  test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
     const a = await structure(page, '/commercial-quotation.html');
-    const b = await structure(page, '/commercial-quotation.html?engine=1');
+    const b = await structure(page, '/commercial-quotation.html?legacy=1');
     expect(b.fieldCount).toBe(a.fieldCount);
     expect(b.onchangeCount).toBe(a.onchangeCount);
     expect(b.setters, 'setter 还是 _cqSet / _cqItem').toEqual(a.setters);
+    expect(b.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(a.fieldNames);
     expect(b.sections).toEqual(a.sections);
     expect(b.cols).toEqual(a.cols);
     expect(b.colWidths, '列的百分比宽度要保留').toEqual(a.colWidths);
@@ -58,7 +60,7 @@ test.describe('统一引擎 · 商业报价单表单', () => {
 
   test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN.cq, 'utf8');
-    for (const url of ['/commercial-quotation.html', '/commercial-quotation.html?engine=1']) {
+    for (const url of ['/commercial-quotation.html', '/commercial-quotation.html?legacy=1']) {
       await load(page, url);
       await page.click('#tab-preview');
       await page.waitForTimeout(400);
@@ -66,8 +68,8 @@ test.describe('统一引擎 · 商业报价单表单', () => {
     }
   });
 
-  test('引擎模式下改数量，行合计与四宫格合计一起变', async ({ page }) => {
-    await load(page, '/commercial-quotation.html?engine=1');
+  test('默认（引擎）下改数量，行合计与四宫格合计一起变', async ({ page }) => {
+    await load(page, '/commercial-quotation.html');
     const qty = page.locator('#form-container .items-table tbody tr').first().locator('input[onchange*="\'quantity\'"]').first();
     await qty.fill('2000');
     await qty.blur();
@@ -83,9 +85,9 @@ test.describe('统一引擎 · 商业报价单表单', () => {
 });
 
 test.describe('统一引擎 · 销售合同表单', () => {
-  test('引擎模式与默认模式结构等价', async ({ page }) => {
+  test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
     const a = await structure(page, '/trade-contract.html');
-    const b = await structure(page, '/trade-contract.html?engine=1');
+    const b = await structure(page, '/trade-contract.html?legacy=1');
     expect(b.fieldCount).toBe(a.fieldCount);
     expect(b.onchangeCount).toBe(a.onchangeCount);
     expect(b.setters).toEqual(a.setters);
@@ -100,7 +102,7 @@ test.describe('统一引擎 · 销售合同表单', () => {
 
   test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN.tc, 'utf8');
-    for (const url of ['/trade-contract.html', '/trade-contract.html?engine=1']) {
+    for (const url of ['/trade-contract.html', '/trade-contract.html?legacy=1']) {
       await load(page, url);
       await page.click('#tab-preview');
       await page.waitForTimeout(400);
@@ -108,8 +110,8 @@ test.describe('统一引擎 · 销售合同表单', () => {
     }
   });
 
-  test('引擎模式下改单价，金额与总额跟着变', async ({ page }) => {
-    await load(page, '/trade-contract.html?engine=1');
+  test('默认（引擎）下改单价，金额与总额跟着变', async ({ page }) => {
+    await load(page, '/trade-contract.html');
     const price = page.locator('#form-container .items-table tbody tr').first().locator('input[onchange*="\'unitPrice\'"]').first();
     await price.fill('99');
     await price.blur();
