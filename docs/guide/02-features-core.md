@@ -306,6 +306,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | 详细装箱单的**表单**（Edit 页） | ✅ 同上，第四页（结构最复杂） |
 | 商业报价单的**表单**（Edit 页） | ✅ 同上，第五页 |
 | 销售合同的**表单**（Edit 页） | ✅ 同上，第六页 |
+| 保险单 / 原产地证 / 报关单（Edit 页） | ✅ 同上，第七～九页（这三页没有模板系统，字段无条件渲染） |
 | 商业发票的**预览**（Preview 页 → PDF/打印） | ❌ **完全不碰**，仍走页面原代码 |
 | 其它 18 个页面 | ❌ 不动 |
 
@@ -327,6 +328,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | `schema-commercial-packing-list.js` | 详细装箱单：整宽地址 + 两列运输区 + 15 列明细 + summary（合计/备注/签署合一） |
 | `schema-commercial-quotation.js` | 商业报价单：Logo 受开关控制 + 列宽百分比 + 自绘四宫格合计 |
 | `schema-trade-contract.js` | 销售合同：整宽条款 + 两列带 h4 的签署块（signatureBlocks） |
+| `schema-insurance-policy.js` / `schema-certificate-of-origin.js` / `schema-customs-declaration.js` | 保险单 / 原产地证 / 报关单：整页 `alwaysShow`（无模板系统），报关单合计在明细卡片内 |
 | `tests/_fixtures/ci-preview.html` | 商业发票预览金标准快照（3718 bytes），守住"导出不许变" |
 | `tests/_fixtures/pl-preview.html` | 装箱单预览金标准快照（3387 bytes） |
 | `tests/ci-engine.spec.js` | 5 条：结构等价 / 编辑能存 / 两种模式下预览都与快照相等 / 模板弹窗可用 |

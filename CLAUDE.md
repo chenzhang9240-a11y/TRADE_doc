@@ -45,7 +45,7 @@
 | 订单主数据 + 预填映射 | `orders.js`：`loadOrders` / `ORDER_FIELD_MAP` / `startOrderDoc`；消费端 `common.js` 的 `applyOrderPrefill()` |
 | 离线缓存清单 | `sw.js` 的 `ASSETS` / `VERSION` |
 | 字段契约基线 | `tests/_schema-baseline.json`（生成器 `tests/_update-schema-baseline.js`） |
-| 统一引擎（试点） | `doc-engine.js` + 6 份 schema（CI/PL/PI/CPL/CQ/TC），`?engine=1` 生效；预览金标准 `tests/_fixtures/{ci,pl,pi,cpl,cq,tc}-preview.html` |
+| 统一引擎（试点） | `doc-engine.js` + 9 份 schema（CI/PL/PI/CPL/CQ/TC/IP/CO/CD），`?engine=1` 生效；预览金标准 `tests/_fixtures/` 下 9 份 |
 
 ---
 
@@ -60,7 +60,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（177 例，约 300 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（186 例，约 320 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
