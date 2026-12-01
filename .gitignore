@@ -3,6 +3,7 @@
 # Development artifacts
 .superpowers/
 /test-*
+/playwright-report/
 
 # OS files
 .DS_Store

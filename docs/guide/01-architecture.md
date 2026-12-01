@@ -61,13 +61,14 @@ TRADE_doc/
 │
 ├── llms.txt / llms-full.txt           #   供 LLM 抓取的项目说明
 ├── robots.txt                         #   站点爬虫规则
-├── sli-layout-proposal.html     13KB  #   设计稿（非产品页面）
 ├── AGENTS.md                          #   其他 AI 助手的项目约定（与 CLAUDE.md 内容相近）
 ├── CLAUDE.md                          #   本文件
 ├── README.md                          #   面向使用者的项目文档
+├── LICENSE                            #   MIT
 ├── package.json / package-lock.json   #   仅含 @playwright/test 依赖，无构建脚本
 ├── .gitignore
-├── docs/superpowers/                  #   specs/ 设计文档、plans/ 实施计划、sdd/ 任务报告
+├── .github/workflows/                 #   CI（GitHub Actions 跑全量回归）
+├── docs/superpowers/                  #   specs/ 设计文档、plans/ 实施计划与设计稿、sdd/ 任务报告
 ├── docs/guide/                        #   本目录：CLAUDE.md 拆分后的五章
 ├── docs/archive/                      #   旧 AGENTS.md 归档
 └── node_modules/                      #   未跟踪（已加入 .gitignore，勿提交）
