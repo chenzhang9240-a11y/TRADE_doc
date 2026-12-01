@@ -1166,7 +1166,7 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
 
   /* 表单 */
   .section-card { padding: 13px; }
-  .input-field { font-size: 16px; }
+  .input-field { font-size: 16px; min-height: 38px; }
   .form-label { font-size: .8rem; }
   .tmpl-bar { gap: 6px; padding: 8px 10px; }
   .tmpl-bar .tmpl-select, .tmpl-bar select { max-width: 48vw; }

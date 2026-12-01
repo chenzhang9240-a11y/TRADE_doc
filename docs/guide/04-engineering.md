@@ -118,10 +118,11 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/hygiene.spec.js`（8）：CI 公司字段不串到 shipperName、PI/CQ/成本估算能取到单号、表单与明细表都有 aria-label、图标按钮有 aria-label、首页模板数只算自定义、最近文档转义（`<img onerror>` 不执行）、相对时间中文、汇率提示带取价时间
 - `tests/backup.spec.js`（2）：首页恢复合法备份会全量覆盖并刷新（旧键消失、`confirm` 文案说清"覆盖"）；坏 JSON 只提示、不清数据
 
-**写测试时的三个坑**：
+**写测试时的四个坑**：
 - i18n 测试不要用 `addInitScript` 设 `app_lang` —— 它每次导航都会重跑，切语言后 reload 立刻把语言改回去，测出来永远是同一语言。要 `page.evaluate` 写 localStorage 再 `page.reload()`。
 - `#lang-btn` 的 `EN/中文`、`#btn-preview-lang` 的 `Switch to 中文` 是"点它会切到中文"的提示语，必须进白名单，否则被判成残留。
 - `#save-chip` 用 opacity 淡出，`toBeVisible()` 对 `opacity:0` 仍为真，要断言 `getComputedStyle(el).opacity`；`el.value = x` 直接赋值不会让浏览器认为值变了（blur 不触发 change），测「输入后丢焦」必须用真实键盘 `page.keyboard.type()`。
+- **跨平台字体度量不一样**：`tests/mobile.spec.js` 断言移动端输入框高度 ≥38px，Windows 上量出来 38–40，Linux runner 只有 **36**（GitHub Actions 第一次跑就是这么红的）。正确修法是让 CSS 保证尺寸（移动端 `.input-field{min-height:38px}`），**不是**把断言放松——否则触控区还是会缩水。
 
 **改动 `common.js` / `common.css` / `excel-export.js` 后必须跑全量**——这三处被 19 页共用，是"改一处坏一处"的主要来源。
 
