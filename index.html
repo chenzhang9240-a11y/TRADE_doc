@@ -122,6 +122,8 @@ h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
     + '<a class="quick-btn" href="packing-list.html"><span class="qb-icon">\ud83d\udce6</span>' + (isZh ? '\u65b0\u5efa\u88c5\u7bb1\u5355' : 'New Packing List') + '</a>'
     + '<a class="quick-btn" href="bill-of-lading.html"><span class="qb-icon">\ud83d\udea2</span>' + (isZh ? '\u65b0\u5efa\u63d0\u5355' : 'New Bill of Lading') + '</a>'
     + '<a class="quick-btn" onclick="backupTRADE_docData()"><span class="qb-icon">\ud83d\udce4</span>' + (isZh ? '\u5bfc\u51fa\u6570\u636e' : 'Export Data') + '</a>'
+    + '<a class="quick-btn" onclick="document.getElementById(' + "'restore-file'" + ').click()"><span class="qb-icon">\ud83d\udce5</span>' + t('btnRestore') + '</a>'
+    + '<input type="file" id="restore-file" accept=".json,application/json" style="display:none">'
     + '</div></div></div>';
 
   // Tools grid 1
@@ -147,6 +149,17 @@ h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
   if (aiInput) {
     aiInput.addEventListener('keydown', function(e) {
       if (e.key === 'Enter') handleAiCommand(this.value.trim());
+    });
+  }
+
+  // 恢复备份：选完文件后交给 restoreTRADE_docData（它会 confirm + 全量覆盖 + reload）。
+  // 清空 value 是为了让用户能连续选同一个文件重试。
+  var restoreFile = document.getElementById('restore-file');
+  if (restoreFile) {
+    restoreFile.addEventListener('change', function() {
+      var f = this.files && this.files[0];
+      if (f) restoreTRADE_docData(f);
+      this.value = '';
     });
   }
 }
