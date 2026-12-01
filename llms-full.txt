@@ -1,13 +1,14 @@
 # TRADE_doc — Complete Reference
 
-> 面向 LLM 与 AI 助手的完整项目参考。TRADE_doc 是免费开源的外贸单证生成工具：19 个页面（15 种贸易单证 + 4 个实用工具），中英双语，PDF / Excel 导出，纯静态、无后端、无构建步骤。
+> 面向 LLM 与 AI 助手的完整项目参考。TRADE_doc 是免费开源的外贸单证生成工具：19 个页面（15 种贸易单证 + 4 个实用工具）外加 1 个订单管理页，中英双语，PDF / Excel 导出，纯静态、无后端、无构建步骤。
 
 - **Repository**: https://github.com/chenzhang9240-a11y/TRADE_doc
-- **License**: MIT
+- **License**: MIT（见 `LICENSE`）
 - **Tech**: 原生 HTML / CSS / JavaScript（无框架、无打包）
-- **PDF**: `html2pdf.bundle.min.js`（随仓库分发，本地加载）
-- **Excel**: `exceljs@4.4.0`（cdn.jsdelivr.net 动态加载）+ `excel-export.js`
-- **Data**: 浏览器 localStorage，100% 本地
+- **表单渲染**: `doc-engine.js` + 每页一份 `schema-*.js`（13 个单证页默认生效，`?legacy=1` 回旧实现）
+- **PDF**: 默认浏览器打印（矢量、文字可搜索、表头跨页重复）；`html2pdf.bundle.min.js` 仅用于预览页的「图片版 PDF」
+- **Excel**: `exceljs@4.4.0` 本地副本 `exceljs.bundle.min.js` 优先，CDN 兜底 + 自研 `excel-export.js`
+- **Data**: 浏览器 localStorage，100% 本地；首页可导出 / 恢复 JSON 备份
 - **Languages**: 中文（zh）+ English（en）
 - **Deployment**: 静态托管仓库根目录即可
 - **Site**: 旧域名 `tradekit.treedeep.cn` 已于 2026-07 下线（canonical / hreflang / og:url / JSON-LD / 统计脚本均从页面移除），新域名待定
@@ -20,11 +21,8 @@
 
 ```
 TRADE_doc/
-├── index.html                      # 首页工作台（统计 + 命令栏 + 工具网格 + 最近文档）
-├── common.js                       # 共享逻辑（1720 行）：i18n、存储、模板系统、导出、路由
-├── common.css                      # 共享样式（1090 行）：设计系统、深色主题、打印样式
-├── excel-export.js                 # Excel 导出（1520 行）：每种单证一个渲染器
-├── html2pdf.bundle.min.js          # PDF 生成库
+├── index.html                      # 首页工作台（统计 + 指令栏 + 工具网格 + 最近文档 + 备份/恢复）
+├── orders.html                     # 订单管理（订单主数据 + 两级单据包）
 │
 ├── commercial-invoice.html         # 商业发票（模板系统）
 ├── commercial-quotation.html       # 商业报价单（模板系统）
@@ -47,13 +45,25 @@ TRADE_doc/
 ├── payment-calculator.html         # 付款条款计算器
 ├── shipping-mark.html              # 唛头生成器
 │
+├── common.js                       # 共享逻辑（3171 行）：i18n、存储、模板系统、导出、订单预填
+├── common.css                      # 共享样式（1203 行）：设计系统、深色主题、移动端、打印样式
+├── excel-export.js                 # Excel 导出（1582 行）：每种单证一个渲染器
+├── orders.js                       # 订单数据层 + 两级单据字段映射（523 行）
+├── doc-engine.js                   # 统一表单引擎（342 行，13 页共用）
+├── schema-*.js                     # 13 份字段描述（每页一份：分区 / 字段 / 明细列 / 合计）
+├── sw.js                           # Service Worker（离线缓存，仅真实域名注册）
+├── html2pdf.bundle.min.js          # 图片版 PDF 库
+├── exceljs.bundle.min.js           # ExcelJS 4.4.0 本地副本（离线导出）
+│
+├── tests/                          # Playwright 回归（201 例）+ _fixtures 预览金标准
+├── .github/workflows/test.yml      # CI：语法检查 + 全量回归
+├── docs/guide/                     # 架构 / 功能 / 导出 / 工程 / 决策 五章
+├── docs/superpowers/               # specs 设计文档、plans 实施计划与设计稿、sdd 任务报告
 ├── llms.txt / llms-full.txt        # LLM 索引 / 本文件
 ├── robots.txt / sitemap.xml        # 爬虫配置（域名待替换）
-├── docs/superpowers/               # specs 设计文档、plans 实施计划、sdd 任务报告
-├── docs/TRADE_doc_V2.0_*.md        # V2.0 改造规划
-├── AGENTS.md / CLAUDE.md           # 面向 AI 助手的编码约定
-├── README.md                       # 面向使用者的说明
-└── package.json                    # 仅 @playwright/test 依赖，无构建脚本
+├── AGENTS.md / CLAUDE.md           # 面向 AI 助手的编码约定（规则只有 CLAUDE.md 一份）
+├── README.md / LICENSE             # 使用说明 / MIT
+└── package.json / package-lock.json # 仅 @playwright/test 依赖，无构建脚本
 ```
 
 ### Shared Code — `common.js`
@@ -77,8 +87,8 @@ TRADE_doc/
 - `getEmptyItem(dt)` — 商品行空结构
 - `loadDocData(dt)` / `saveDocData(dt, data)` / `clearDocData(dt)`
 - `loadSnapshots(dt)` / `addSnapshot(dt, ref, data)` / `deleteSnapshot` / `clearAllSnapshots`（上限 50 条）
-- `backupTRADE_docData()` / `restoreTRADE_docData(file)` — 整站备份/恢复（已定义，未接入界面）
-- `getDashboardStats()` — 首页统计
+- `backupTRADE_docData()` / `restoreTRADE_docData(file)` — 整站备份 / 全量恢复（首页「导出数据」「恢复备份数据」已接入）
+- `getDashboardStats()` — 首页统计（模板数只算 `builtIn:false` 的自定义模板）
 - `getDocRef(dt, data)` / `getTimeAgo(ts)`
 
 **计算**
@@ -89,9 +99,14 @@ TRADE_doc/
 - 页面只实现 `renderForm()` / `renderPreview()` / `renderHistory()`；模板页面额外实现 `renderTmplBar()` / `renderTmplModal()`
 
 **导出**
-- `doExportPdf(dt, data, previewElId)` — html2pdf，A4 竖版，自动缩放至一页，成功后写快照
-- `window._exportPdf()` — 新窗口只渲染预览再 `print()`，不写快照
+- `doExportPdf(dt, data, previewElId)` — 默认走矢量：`buildPrintDocument()` 生成 A4 打印文档 → `exportPdfVector()` 开新窗口打印，成功后写快照
+- `doExportPdfRaster(dt, data, previewElId)` — 图片版 PDF（html2pdf），预览页的备选按钮
+- `window._exportPdf()` — 打印（与导出共用同一份打印文档），不写快照
+- `registerExportValidator(dt, fn)` / `confirmExportIssues(dt, data)` — 导出前体检钩子，PDF 与 Excel 共用
 - `printDoc(dt)` — 预留，未被页面调用
+
+**订单与单据链**
+- `applyOrderPrefill()` / `injectOrderBar()` / `writeBackToOrder()` / `resyncFromSources()` — 订单预填消费、来源条、回写订单、二级单据重新取数
 
 **模板系统**
 - `ensureTmplData` / `migrateTmplData` / `getCurrentTmpl` / `setCurrentTmpl` / `getTmplPreviewLang`
@@ -99,11 +114,10 @@ TRADE_doc/
 - `saveNewTmpl` / `updateTmpl` / `deleteTmpl`
 - `tmplRenderBar` / `tmplRenderModal` / `tmplSaveFromModal` / `tmplSetupEvents`
 
-**AI 与布局（部分为预留）**
-- `loadAiPrefill(dt)` / `mergeAiFields(defaults, fields)` / `showAiSuggestion(msg)` — AI 预填消费
-- `AI_ROUTES` / `matchKeywordRoute(input)` / `handleAiCommand(input)` — 首页命令栏关键词路由
+**AI 与布局**
+- `loadAiPrefill(dt)` / `mergeAiFields(defaults, fields)` / `showAiSuggestion(msg)` — AI 预填消费（提示条延后插入，否则会被 `renderForm()` 冲掉）
+- `AI_ROUTES` / `matchKeywordRoute(input)` / `handleAiCommand(input)` / `handleAiGenerate(input)` / `aiParseOrderDraft(text)` — 首页指令栏：**纯本地正则**，不联网；解析出单号/买方/明细/币种/日期/港口后复用 `ORDER_FIELD_MAP` 写 `ai_prefill_<dt>`
 - `injectThreeColumnLayout` / `renderSidebar` / `renderTmplPanel` / `scrollToSection` — 三栏布局实验代码，当前页面未调用
-- ⚠ `handleAiCommand()` 在 `ai_config.apiKey` 存在时会调用 `handleAiGenerate()`，该函数尚未实现
 
 ### Template System
 
@@ -111,8 +125,25 @@ TRADE_doc/
 - 数据结构：`{ currentTemplateId, previewLang, templates: [{ id, name, builtIn, previewLang, fields }] }`
 - `fields` 取值：`'required'`（必填且不可隐藏）、`true`（显示）、`false`（隐藏）
 - 字段 key 用点分路径（`'shipper.company'`、`'items.qty'`），与 `data` 的 camelCase 属性、`onchange` 的 `_xxSet('shipperCompany', ...)` 是三套命名
-- 内置模板 `builtIn: true` 不可改名、不可删除；`tmplSaveFromModal()` 跳过内置模板的字段保存（设计行为）
+- 内置模板 `builtIn: true` **只读**：保存其字段配置会弹「另存为新模板」；`migrateTmplData` 只补缺失键，不回滚用户改动。内置模板不可改名、不可删除
+- 模板 v2：配置弹窗支持字段搜索 / 分组折叠 / 已选计数；工具栏可复制、重命名（内置除外）、导入导出 JSON（导出只含自定义模板）
 - 支持模板的 6 个页面：商业发票、商业报价单、装箱单、详细装箱单、外贸合同（自定义实现）、提单（自定义实现）
+
+### Unified Form Engine（2026-12 转正）
+
+- `doc-engine.js` 吃 schema 出表单；13 个单证页**默认**由它渲染，`?legacy=1`（或 `?engine=0`）回页面的旧 `renderForm()`
+- schema 能表达：分区 / 字段 / 明细列（宽度、只读、对齐、横向滚动）/ `extraTables`（提单的集装箱第二张表）/ `summary` 复合块 / `sectionsAfter` / `alwaysShow` / `titleFn` / `logoBlock`
+- 门禁：**结构等价**（默认 vs legacy 的字段名、setter、分区、明细列、行数、合计逐项相等）+ **预览金标准**（`tests/_fixtures/*-preview.html` 两种模式下 `outerHTML` 逐字符相等）+ 双语一致
+- 未接入的两页：成本估算（双 Tab + 嵌套成本段）、发货人委托书（海运 / 空运双 Tab + 自有模板栏）
+- 引擎目前**只接管表单**；预览 / PDF / Excel 仍是各页手写版式，导出模板未动
+
+### Orders & Two-Level Document Chain
+
+- 订单主数据存在 `orders_v1`（带 `getUserId()` 前缀），与各单据的 `doc_data_<dt>` 完全隔离：删订单不带走单据，反之亦然
+- `DOC_CHAIN`：**一级** = 形式发票 / 商业发票 / 装箱单 / 详细装箱单（订单直接开）；**二级** = 提单 / 原产地证 / 保险单 / 报关单（从「当前发票 + 装箱单」派生）
+- `ORDER_FIELD_MAP`（订单 → 一级单据）、`DOC_TO_DOC`（`ci.` / `pl.` 前缀，一级单据 → 二级单据）
+- **「生成 = 快照」**：生成后订单再改也不会倒灌；一级单据可「回写订单」（空值不写、明细行数不一致不写）；二级单据没有回写，只能「重新从底稿取数」（只覆盖商业字段，覆盖前先列出会变几个值）
+- 语义坑：提单的 `shipperName` 是**公司名**（与发票的 `shipperCompany` / `shipperName` 分工相反）；`shippedOnBoardDate` 是装船日期，不从下单日期映射；保险金额不代算 CIF 110%
 
 ---
 
@@ -236,35 +267,45 @@ TRADE_doc/
 |-----|------|
 | `user_xxx_doc_data_<dt>` | 当前表单数据 |
 | `user_xxx_doc_snapshots_<dt>` | 导出快照数组，最多 50 条 |
+| `user_xxx_doc_meta_<dt>` | 保存元数据：版本号、最后保存时间、字节数、指纹 |
 | `user_xxx_<dt>_templates_v1` | 模板配置 |
+| `user_xxx_orders_v1` | 订单主数据（独立 key，不写 `doc_data_<dt>`） |
+| `user_xxx_order_prefill_<dt>` / `user_xxx_src_prefill_<dt>` | 订单 / 底稿预填包，一次性消费 |
 | `user_xxx_ai_prefill_<dt>` | AI 预填数据，一次性消费 |
+| `user_xxx_fx_rates_<from>` | 汇率缓存（取不到实时价时回退） |
 | `app_lang` / `app_geo_lang` / `app_theme` | 语言、地理探测语言、主题 |
 | `ai_config` | AI 配置（含 apiKey，明文存本地） |
 | `invoice_gen_user_id` | 匿名用户 ID |
 
-**无服务端、无账号、无跨设备同步。** 清理浏览器数据即丢失全部文档；界面化备份入口尚未提供。
+**无服务端、无账号、无跨设备同步。** 清理浏览器数据即丢失全部文档；首页「导出数据」可把整个 localStorage 备份成 JSON，「恢复备份数据」全量还原（覆盖前二次确认）。
 
 ---
 
 ## Export Pipelines
 
-### PDF
-1. 「导出PDF」→ `doExportPdf(dt, data, 'preview-content')`
-2. 临时把预览容器 padding 归零，测量内容高度，计算缩放比，必要时缩小字号
-3. html2pdf：`jsPDF { format: 'a4', orientation: 'portrait', unit: 'mm' }`，margin 6mm
+### PDF（默认：矢量打印）
+1. 「导出PDF」→ `doExportPdf(dt, data, previewElId)` → 内部走 `exportPdfVector()`
+2. `buildPrintDocument()` 用当前数据重新生成一份 A4 打印文档：`@page` 管上下留白、`.print-doc{padding:0 13mm}` 管左右留白、`thead` 每页重复、页脚 `position:fixed`
+3. 新窗口加载 `common.css` 后触发 `print()`；用户在打印对话框选「另存为 PDF」
 4. 保存后 `addSnapshot()` 写入历史
+
+> 为什么不用系统虚拟打印机：Microsoft Print to PDF 会忽略 `@page` 的 margin（左右顶到纸边），并把文字转成描边路径。引导文案明确劝阻。
+
+### 图片版 PDF（可选）
+1. 预览页的「图片版 PDF」→ `doExportPdfRaster()` → html2pdf（jsPDF + html2canvas）
+2. 生成的是整页位图：文字不可选、不可检索，长文档可能从表格行中间切断
+3. 保留它只是为了「一张图发给别人」的场景，默认路径不依赖它
 
 ### 打印
 1. 「打印」→ `window._exportPdf()`
-2. 把 `#preview-container` 的 HTML 拼成独立页面，在新窗口加载 `common.css` 后 `print()`
-3. 打印完成或取消自动关闭窗口；弹窗被拦截时回退到主页面 `window.print()`
-4. 不写快照
+2. 与「导出PDF」共用同一份 `buildPrintDocument()` 输出，不写快照
 
 ### Excel
 1. 「导出Excel」→ `doExportExcel(dt, data)`
-2. `ensureExcelJs()` 从 cdn.jsdelivr.net 加载 exceljs@4.4.0
+2. `ensureExcelJs()` **先加载本地 `exceljs.bundle.min.js`**，失败才回落 cdn.jsdelivr.net
 3. `switch(dt)` 分派到 19 个 `_renderXxx(wb, data)` 渲染器之一，输出 A4 横向工作表
-4. 未匹配的 DT 落到兜底提示
+4. 导出前同样过 `EXPORT_CHECKS` 体检（与 PDF 共用）
+5. 未匹配的 DT 落到兜底提示
 
 ---
 
@@ -279,8 +320,10 @@ TRADE_doc/
 6. `index.html`：`TOOL_ICONS`（及 `TOOL_IDS`，如有）加图标
 7. `excel-export.js`：新增 `_renderXxx(wb, data)` 并补 `doExportExcel()` 的 `case`
 8. 新建 HTML 页面，复制同类页面的骨架；模板页面需定义 `XXX_DEFAULT_FIELDS` / `XXX_FIELD_META` / `XXX_TMPL_SECTIONS` / `XXX_TMPL_SECTION_LABELS` 与四个 wrapper
-9. 页面需引入 `common.js`、`excel-export.js`、`html2pdf.bundle.min.js`
-10. 若上线，同步 `sitemap.xml` 与 `llms.txt`
+9. 引擎页面：新增 `schema-xxx.js`（分区 / 字段 / 明细列 / 合计），并用它渲染表单；改字段必须同时改 schema，否则结构等价测试会红
+10. 页面需引入 `common.js`、`orders.js`、`excel-export.js`、`html2pdf.bundle.min.js`；引擎页面还要引入 `doc-engine.js` + 对应的 `schema-xxx.js`
+11. `tests/_pages.js` 与 `tests/_schema-baseline.json` 同步（跑 `node tests/_update-schema-baseline.js`）
+12. 若上线，同步 `sitemap.xml` 与 `llms.txt`
 
 ### Page Pattern
 - 文档页骨架：`.top-bar`（返回 / 语言 / 主题）→ `.doc-page > .doc-page-content` → `.doc-header` + `.tab-bar` + 三个 `.tab-panel`（edit / preview / history）
@@ -304,19 +347,23 @@ TRADE_doc/
 | 其他 | 无行级自动计算（合计由页面级函数处理） |
 
 ### Testing
-- **仓库内没有测试用例**：无 `playwright.config.*`，无 `*.spec.js`
-- `package.json` 仅保留 `@playwright/test` 依赖
-- 手工自检：`node --check common.js && node --check excel-export.js`，再起静态服务器逐页确认控制台无报错
-- 2026-07 曾有同级 `forward-kit-e2e/`（83 个 Playwright 用例），工程已不在磁盘；设计见 `docs/superpowers/specs/2026-07-03-playwright-e2e-test-design.md`
+- **Playwright 回归网，201 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
+- `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（Linux/CI 用 `python3`），`locale: zh-CN`、`timezoneId: Asia/Shanghai`、`workers: 1`、失败截图
+- 主要 spec：`smoke`（19 页加载/预览/示例）、`totals`（合计联动）、`export`（Excel/PDF 管线）、`save`（保存反馈）、`validate`（导出前体检）、`mobile`（390px）、`i18n`（英文零中文）、`offline`（断网/SW/汇率缓存）、`templates` + `templates-v2`、`orders` + `order-writeback` + `doc-chain`（订单与两级单据）、`schema-snapshot`（19 页字段契约基线）、`backup`（备份/恢复）、`hygiene`、`ai`、以及 6 个统一引擎 spec
+- 引擎三重门禁：结构等价（默认 vs `?legacy=1`）、预览金标准（`tests/_fixtures/*-preview.html` 逐字符）、双语一致
+- 改过字段后：`node tests/_update-schema-baseline.js` 重新生成基线，`git diff` 确认变化符合预期
+- CI：`.github/workflows/test.yml` 在 push main / PR 时跑语法检查 + 全量回归
+- 历史：2026-07 曾有同级 `forward-kit-e2e/`（83 例），已不在磁盘；现行测试是 2026-11 重建的
 
 ---
 
 ## Deployment & SEO State
 
 - 纯静态：Nginx / GitHub Pages / Netlify / 对象存储均可，无需构建
-- `sitemap.xml` 与 `llms.txt` 中的旧域名 URL 需在新域名确定后统一替换
+- `sitemap.xml` 与 `llms.txt` 中的旧域名 URL 需在新域名确定后统一替换（当前站点未部署）
 - 页面已不含 JSON-LD、canonical、hreflang、og:url；底部仅剩 `<!-- GoatCounter -->` 占位注释
-- 无后端接口、无环境变量、无密钥（AI apiKey 由使用者自行填在 localStorage）
+- 无后端接口、无环境变量、无密钥（AI apiKey 由使用者自行填在 localStorage，且当前实现不联网）
+- 质量门禁：GitHub Actions（`.github/workflows/test.yml`）在 push main / PR 时跑 `node --check` + 201 例全量回归
 
 ---
 
@@ -325,7 +372,7 @@ TRADE_doc/
 ### General
 
 **Q: What is TRADE_doc? Is it free? / TRADE_doc 是什么？免费吗？**
-A: A free, open-source trade document generator (MIT). 19 pages: 15 documents + 4 utilities. No signup, no server. / 免费开源（MIT）的外贸单证生成工具，19 个页面（15 单证 + 4 工具），无需注册、无服务端。
+A: A free, open-source trade document generator (MIT). 20 pages: 15 documents + 4 utilities + an orders page. No signup, no server. / 免费开源（MIT）的外贸单证生成工具，20 个页面（15 单证 + 4 工具 + 订单页），无需注册、无服务端。
 
 **Q: Where is my data stored? / 数据存在哪里？**
 A: Only in your browser's localStorage, namespaced by an anonymous user ID. Nothing is uploaded. / 只存在浏览器 localStorage，按匿名用户 ID 分区，不上传任何服务器。
@@ -339,16 +386,16 @@ A: No. Open `index.html` directly or serve the folder statically. No build, no d
 ### Export
 
 **Q: What format is the PDF? / PDF 是什么格式？**
-A: A4 portrait, auto-scaled to fit a single page, generated client-side by html2pdf.js. / A4 竖版，自动缩放至一页，由 html2pdf.js 在浏览器端生成。
+A: A4 portrait vector PDF produced through the browser's print dialog — text stays selectable, table headers repeat on every page, page numbers included. / A4 竖版矢量 PDF，走浏览器打印对话框——文字可选中、表头每页重复、带页码。
 
-**Q: Why does the PDF fit on one page? / 为什么 PDF 总是一页？**
-A: The exporter measures content height and applies a scale factor (and smaller font as a last resort) before rendering. / 导出前测量内容高度并计算缩放比，必要时缩小字号，保证单页输出。
+**Q: Does the PDF get squeezed onto one page? / PDF 会被压成一页吗？**
+A: No (that was the old html2pdf path). Long invoices now flow onto multiple pages with repeated headers. An image-only PDF is still available from the preview tab when you need a single picture. / 不会（那是旧的 html2pdf 路径）。长发票会自然分页并重复表头；需要「一张图」时可用预览页的图片版 PDF。
 
 **Q: Can I also get Excel? / 能导出 Excel 吗？**
 A: Yes, every document page exports a formatted .xlsx via exceljs. / 可以，每个单证页面都能导出格式化 .xlsx。
 
 **Q: Can I back up my data? / 能备份数据吗？**
-A: The functions exist (`backupTRADE_docData` / `restoreTRADE_docData`) but are not wired to any UI yet. Copying the browser profile or localStorage manually is the current workaround. / 相关函数已实现但尚未接入界面，目前只能手动处理 localStorage。
+A: Yes. The home page's Quick Actions has "Export Data" (whole localStorage → JSON) and "Restore Data" (full overwrite, with confirmation). / 可以。首页「快速操作」里有「导出数据」（整个 localStorage → JSON）和「恢复备份数据」（全量覆盖，恢复前二次确认）。
 
 ### Documents
 

@@ -61,11 +61,13 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js
 
-# 全量回归（199 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（201 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
 npm run test:smoke / test:totals / test:export
+
+# CI 等价：push main / 提 PR 时 GitHub Actions 跑同样的语法检查 + 全量回归
 
 # 改过字段之后
 node tests/_update-schema-baseline.js && git diff tests/_schema-baseline.json

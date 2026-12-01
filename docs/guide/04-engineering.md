@@ -84,15 +84,16 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（199 例，约 360 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（201 例，约 360 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
+   CI（`.github/workflows/test.yml`）在 push `main` / 提 PR 时跑同样的检查；Linux 上 webServer 用 `python3`（`PYTHON` 环境变量可覆盖）。
 
 ---
 
 ## 测试现状
 
-**已有自动化回归网：199 个 Playwright 用例，跑一遍约 360 秒。**
+**已有自动化回归网：201 个 Playwright 用例，跑一遍约 360 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -115,6 +116,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/templates-v2.spec.js`（9）：配置弹窗搜索过滤、分组折叠、必填锁图标、已选计数；复制模板继承字段、重命名（内置模板不给改）、导出只含自定义模板、导入还原、坏文件被拒、工具只在 4 个标准页注入
 - `tests/offline.spec.js`（5）：断网导出 Excel（断言无外网请求）+ 断网打开页面 + 汇率回退缓存并提示 + localhost 不注册 SW + `?sw=1` 注册后断网仍能渲染
 - `tests/hygiene.spec.js`（8）：CI 公司字段不串到 shipperName、PI/CQ/成本估算能取到单号、表单与明细表都有 aria-label、图标按钮有 aria-label、首页模板数只算自定义、最近文档转义（`<img onerror>` 不执行）、相对时间中文、汇率提示带取价时间
+- `tests/backup.spec.js`（2）：首页恢复合法备份会全量覆盖并刷新（旧键消失、`confirm` 文案说清"覆盖"）；坏 JSON 只提示、不清数据
 
 **写测试时的三个坑**：
 - i18n 测试不要用 `addInitScript` 设 `app_lang` —— 它每次导航都会重跑，切语言后 reload 立刻把语言改回去，测出来永远是同一语言。要 `page.evaluate` 写 localStorage 再 `page.reload()`。

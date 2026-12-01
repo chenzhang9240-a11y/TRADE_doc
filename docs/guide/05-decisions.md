@@ -15,7 +15,7 @@
 - [docs/superpowers/plans/](../superpowers/plans/) — 对应的实施计划
 - [docs/superpowers/sdd/](../superpowers/sdd/) — 子任务执行报告
 - [docs/TRADE_doc_体验实测与升级改造建议_2026-11-26.md](../TRADE_doc_体验实测与升级改造建议_2026-11-26.md) — 2026-11-26 的体验实测报告（P1/P2 清单与三阶段路线图）
-- [CLAUDE.md](../../CLAUDE.md) — **唯一入口**：14 条硬约束、关键坐标、命令、章节导航
+- [CLAUDE.md](../../CLAUDE.md) — **唯一入口**：17 条硬约束、关键坐标、命令、章节导航
 - [docs/guide/](.) — 本目录，CLAUDE.md 拆分后的五章详细内容（2026-11-30 拆分，内容原样搬迁）
 - [docs/archive/AGENTS-2026-11-legacy.md](../archive/AGENTS-2026-11-legacy.md) — 旧版 AGENTS.md 归档（38KB，已滞后，仅作历史参考）
 
@@ -73,5 +73,6 @@
 | 2026-12-01 | **统一引擎铺到第 10–12 页（受益人 / 熏蒸 / 检验证明）**：三个最轻的证明类，同样零引擎改动、一次通过。到这一版 **12 / 19 页**的表单由 schema 驱动，12 份预览金标准齐备。测试 186→195 例 |
 | 2026-12-01 | **统一引擎铺到第 13 页（提单）**：提单是唯一有两张重复表的单据（货品明细 + 集装箱，各自独立的增删与 setter），新增 `extraTables` 表达第二张表；顺带支持声明区的斜体文本域、自定义 placeholder、单行 input。仍然一次通过、导出模板未动。测试 195→198 例 |
 | 2026-12-01 | **引擎转正（默认启用）**：13 页表单默认走 `doc-engine.js`，`?legacy=1` 保留旧实现作自救。转正当场抓出三个以前看不出来的 bug：① 报价单/详细装箱单的条款字段**串键**（`termsAndConditions`/`packingRemarks` 写成 `terms`/`remarks`，会静默分裂数据）② 币种下拉为空（`CURRENCIES` 是 `const`，`window.CURRENCIES` 取不到）③ CI 两个 placeholder 漏抄。加固：所有引擎测试改为比**字段名**而非只比数量，并新增币种下拉逐项对比。测试 198→199 例 |
+| 2026-12-01 | **阶段 D 收尾与交付**：把 `fix/p0-correctness` 的 39 个 commit fast-forward 合并进 `main` 并打 `v2.0.0`（`main` 自 2026-07 以来第一次更新）；补 MIT `LICENSE`（README 早就声明但没有文件）；首页接入「恢复备份数据」（`restoreTRADE_docData` 一直没入口，备份只出不进），恢复保持**全量覆盖 + reload** 语义，新增 2 例测试；新增 GitHub Actions（`.github/workflows/test.yml`，语法检查 + 全量回归），`webServer` 在 Linux 用 `python3`；清理 `forward_kit` 遗留报告、设计稿从站点根目录移入 `docs/superpowers/plans/`；`llms.txt` / `llms-full.txt` / README / 本目录校准到「矢量 PDF + 订单两级链 + 统一引擎」的现状。测试 199→201 例 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

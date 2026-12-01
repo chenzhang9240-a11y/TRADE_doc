@@ -45,9 +45,9 @@
 - 新增单证页面时，必须同时补一个 `_renderXxx` 和 `switch` 分支，否则导出落到 `default` 的兜底逻辑
 
 ### 备份 / 恢复
-- `backupTRADE_docData()`（common.js:1450）：把整个 localStorage 导出为 `TRADE_doc_backup_YYYY-MM-DD.json`（2026-11 由 `tradekit_` 前缀改名）
-- `restoreTRADE_docData(file)`（common.js:1472）：确认后 `localStorage.clear()` 再全量写入，最后 `location.reload()`
-- 首页「快速操作 → 导出数据」已接入 `backupTRADE_docData()`；`restoreTRADE_docData()` **仍无页面调用**，要启用需自行加 `<input type="file">`
+- `backupTRADE_docData()`（common.js:2710）：把整个 localStorage 导出为 `TRADE_doc_backup_YYYY-MM-DD.json`（2026-11 由 `tradekit_` 前缀改名）
+- `restoreTRADE_docData(file)`（common.js:2732）：确认后 `localStorage.clear()` 再全量写入，最后 `location.reload()`
+- 首页「快速操作 → 导出数据」调用 `backupTRADE_docData()`；旁边的「恢复备份数据」选文件后调用 `restoreTRADE_docData(file)`（全量覆盖，先 confirm 再 reload）。回归见 `tests/backup.spec.js`
 
 ### 首页工作台（index.html）
 - `getDashboardStats()`（common.js:1504）：统计文档数、本月生成数、模板数、本月导出数

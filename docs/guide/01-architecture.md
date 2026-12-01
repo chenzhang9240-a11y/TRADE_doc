@@ -26,9 +26,8 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 
 ```
 TRADE_doc/
-├── index.html                   10KB  # 首页工作台（统计 + AI 指令栏 + 工具网格 + 最近文档）
-├── orders.html                  14KB  # 订单管理（阶段 C：订单主数据 + 单据包）
-├── orders.js                    6KB   # 订单数据层（orders_v1，独立 key）
+├── index.html                   10KB  # 首页工作台（统计 + AI 指令栏 + 工具网格 + 最近文档 + 备份/恢复）
+├── orders.html                  15KB  # 订单管理（阶段 C：订单主数据 + 两级单据包）
 │
 ├── commercial-invoice.html      55KB  # ★ 商业发票 — 模板系统参考实现（最完整）
 ├── trade-contract.html          50KB  # ★ 外贸合同 — 模板系统（自定义实现）
@@ -52,11 +51,14 @@ TRADE_doc/
 ├── payment-calculator.html      17KB  #   ◇ 付款条款计算器
 ├── shipping-mark.html           17KB  #   ◇ 唛头生成器
 │
-├── common.js                   109KB  # ★ 共享逻辑（1720 行）
-├── common.css                   53KB  # ★ 共享样式（1090 行，含深色主题 + 打印样式）
-├── excel-export.js              66KB  #   Excel 导出（1520 行，每种单证一个渲染器）
+├── common.js                   179KB  # ★ 共享逻辑（3171 行）
+├── common.css                   58KB  # ★ 共享样式（1203 行，含深色主题、移动端、打印样式）
+├── excel-export.js              68KB  #   Excel 导出（1582 行，每种单证一个渲染器）
+├── orders.js                    23KB  #   订单数据层 + 两级单据映射（523 行）
+├── doc-engine.js                18KB  #   统一表单引擎（342 行，13 页共用）
+├── schema-*.js                  ~6KB  #   13 份字段描述（每页一份：分区/字段/明细列/合计）
 ├── exceljs.bundle.min.js      925KB  #   ExcelJS 4.4.0 本地副本（离线导出 Excel）
-├── html2pdf.bundle.min.js      906KB  #   PDF 生成库（本地文件）
+├── html2pdf.bundle.min.js     906KB  #   图片版 PDF 库（默认走浏览器矢量打印）
 ├── sw.js                        3KB  #   Service Worker（离线缓存，仅真实域名注册）
 │
 ├── llms.txt / llms-full.txt           #   供 LLM 抓取的项目说明

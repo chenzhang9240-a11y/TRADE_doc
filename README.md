@@ -25,7 +25,7 @@
 |---|---|
 | 页面 | 原生 HTML / CSS / JavaScript，无框架、无打包 |
 | 表单渲染 | `doc-engine.js` + 每页一份 `schema-*.js`（13 个单证页共用一套渲染器；`?legacy=1` 可回旧实现） |
-| PDF | `html2pdf.bundle.min.js`（随仓库分发，本地加载） |
+| PDF | 默认浏览器打印（矢量、文字可搜索）；`html2pdf.bundle.min.js`（随仓库分发）仅用于「图片版 PDF」 |
 | Excel | `exceljs@4.4.0`（**本地 `exceljs.bundle.min.js` 优先**，CDN 仅兜底）+ 自研 `excel-export.js` |
 | 存储 | 浏览器 `localStorage` |
 
@@ -64,16 +64,19 @@ TRADE_doc/
 ├── schema-*.js                    # 每页一份字段描述（13 份）：分区、字段、明细列、合计口径
 ├── common.css                     # 共享样式，含深色主题与打印样式
 ├── excel-export.js                # Excel 导出：每种单证一个渲染器
-├── html2pdf.bundle.min.js         # PDF 生成库
+├── html2pdf.bundle.min.js         # 图片版 PDF 库（默认走浏览器矢量打印）
 ├── exceljs.bundle.min.js          # ExcelJS 本地副本（离线导出 Excel）
 ├── sw.js                          # Service Worker（离线缓存，仅真实域名注册）
 │
 ├── llms.txt / llms-full.txt       # 供 LLM 抓取的项目说明
 ├── robots.txt
-├── docs/superpowers/              # 设计文档（specs）与实施计划（plans）
+├── tests/                         # Playwright 回归（201 例）+ _fixtures 预览金标准
+├── .github/workflows/test.yml     # CI：语法检查 + 全量回归
+├── docs/superpowers/              # 设计文档（specs）与实施计划、设计稿（plans）
 ├── docs/guide/                    # 架构 / 功能 / 导出 / 工程 / 决策 五章（CLAUDE.md 的详细版）
 ├── CLAUDE.md                      # 入口：硬约束 + 关键坐标 + 命令 + 导航
 ├── AGENTS.md                      # 指针：规则只有一份，指向 CLAUDE.md
+├── LICENSE                        # MIT
 └── package.json                   # 仅含 @playwright/test 依赖；测试命令见下
 ```
 
@@ -105,13 +108,13 @@ npx serve .
 
 ## 数据说明
 
-所有数据只写入当前浏览器的 `localStorage`，键名带 `getUserId()` 前缀（形如 `user_xxx_doc_data_commercial_invoice`）。**清理浏览器数据会一并清除。**首页「快速操作 → 导出数据」可以把整个 `localStorage` 备份成 JSON（`backupTRADE_docData()`）；恢复用的 `restoreTRADE_docData()` 已在 `common.js` 里实现但尚未接入界面，需要时自行加一个 `<input type="file">` 调用即可。
+所有数据只写入当前浏览器的 `localStorage`，键名带 `getUserId()` 前缀（形如 `user_xxx_doc_data_commercial_invoice`）。**清理浏览器数据会一并清除。**首页「快速操作 → 导出数据」可以把整个 `localStorage` 备份成 JSON（`backupTRADE_docData()`）；旁边的「恢复备份数据」可以选择备份文件整体还原（`restoreTRADE_docData()`，全量覆盖，覆盖前二次确认）。
 
 订单主数据单独存放在 `orders_v1` 这个键里，和各单据的 `doc_data_<类型>` 互不干扰——删掉订单不会带走已生成的单据，反过来也一样。
 
 ## 测试
 
-回归网用 Playwright，共 **199 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。
+回归网用 Playwright，共 **201 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
 
 ```bash
 npm install          # 首次
@@ -123,7 +126,7 @@ npm run test:export  # Excel / PDF 导出
 npm run test:report  # 打开上一次的 HTML 报告
 ```
 
-覆盖范围：19 个页面的加载与渲染、合计联动、导出管线、保存反馈、导出前体检、移动端布局、i18n、离线（断网导出 / 汇率缓存 / Service Worker）、模板 v2、无障碍、订单与单据预填、AI 指令栏解析，以及 **19 页的字段契约基线**（`tests/_schema-baseline.json`：字段 key、明细列、下拉数量任何变化都会被拦下）。
+覆盖范围：19 个页面的加载与渲染、合计联动、导出管线、保存反馈、导出前体检、移动端布局、i18n、离线（断网导出 / 汇率缓存 / Service Worker）、模板 v2、无障碍、订单与单据预填、备份 / 恢复、AI 指令栏解析，以及 **19 页的字段契约基线**（`tests/_schema-baseline.json`：字段 key、明细列、下拉数量任何变化都会被拦下）。
 
 统一引擎另有三重门禁（`tests/ci-engine.spec.js` 等 7 个 spec）：
 
