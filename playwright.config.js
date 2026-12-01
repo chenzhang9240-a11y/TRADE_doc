@@ -1,9 +1,11 @@
 // TRADE_doc 回归测试配置
 // 运行：npx playwright test        单文件：npx playwright test tests/smoke.spec.js
-// 需要本地静态服务；webServer 会自动起 python -m http.server（端口 8123，避免和手工调试的 8000 冲突）
+// 需要本地静态服务；webServer 会自动起静态服务器（端口 8123，避免和手工调试的 8000 冲突）
+// Windows 上是 python，Linux/CI 上是 python3；需要时用 PYTHON 环境变量覆盖。
 const { defineConfig, devices } = require('@playwright/test');
 
 const PORT = 8123;
+const PY = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
 module.exports = defineConfig({
   testDir: './tests',
@@ -23,7 +25,7 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `python -m http.server ${PORT} --bind 127.0.0.1`,
+    command: `${PY} -m http.server ${PORT} --bind 127.0.0.1`,
     url: `http://127.0.0.1:${PORT}/index.html`,
     reuseExistingServer: true,
     timeout: 30_000,
