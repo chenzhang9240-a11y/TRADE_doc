@@ -1,7 +1,7 @@
 // TRADE_doc Service Worker —— 让"纯本地、离线可用"名副其实
 // 策略：同源 GET 先读缓存、没命中再走网络并回填；外网请求（汇率/IP 探测）完全不拦。
 // 改站点内容时记得把 VERSION 加一，否则用户会一直看到旧缓存。
-var VERSION = 'trade_doc_v11';
+var VERSION = 'trade_doc_v12';
 var CACHE = VERSION;
 var ASSETS = [
   './beneficiary-certificate.html',
@@ -31,6 +31,8 @@ var ASSETS = [
   './schema-packing-list.js',
   './schema-proforma-invoice.js',
   './schema-commercial-packing-list.js',
+  './schema-commercial-quotation.js',
+  './schema-trade-contract.js',
   './common.css',
   './common.js',
   './excel-export.js',

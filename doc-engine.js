@@ -104,6 +104,15 @@
         });
         out += '</div>';
       }
+      // 网格之外的整宽文本域（销售合同的"分批与转船条款"、"不可抗力"就是这样）
+      (sec.textareas || []).forEach(function (t) {
+        if (!visible(sec, t)) return;
+        var lab = isZh ? t.zh : t.en;
+        out += '<div style="margin-top:12px;">';
+        if (lab) out += '<div class="form-label">' + lab + '</div>';
+        out += '<textarea class="input-field" rows="' + (t.rows || 2) + '" onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">' + esc(d[t.field]) + '</textarea>';
+        out += '</div>';
+      });
       out += '</div>';
       return out;
     }
@@ -118,15 +127,15 @@
       html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
       html += '<p style="font-size:13px;color:var(--text-muted);">' + (isZh ? it.hintZh : it.hintEn) + '</p>';
       html += '<button class="btn btn-success btn-sm" onclick="' + (ctx.addItem || '') + '">' + (tr.addItem || '+ Add Item') + '</button>';
-      html += '</div><div class="items-table-container"' + (it.scrollX ? ' style="overflow-x:auto;"' : '') + '><table class="items-table"><thead><tr><th>#</th>';
+      html += '</div><div class="items-table-container"' + (it.scrollX ? ' style="overflow-x:auto;"' : '') + '><table class="items-table"><thead><tr><th' + (it.indexWidth ? ' style="width:' + it.indexWidth + ';"' : '') + '>#</th>';
       cols.forEach(function (c) {
         var th = isZh ? (c.labelCn || c.label) : c.label;
         if (it.subLabel !== false) {
           th += '<span class="col-label-cn">' + (isZh ? (c.subCn || c.labelCn) : (c.subEn || c.label)) + '</span>';
         }
-        html += '<th>' + th + '</th>';
+        html += '<th' + (c.width ? ' style="width:' + c.width + ';"' : '') + '>' + th + '</th>';
       });
-      html += '<th>' + (isZh ? '操作' : 'Action') + '</th></tr></thead><tbody>';
+      html += '<th' + (it.actionWidth ? ' style="width:' + it.actionWidth + ';"' : '') + '>' + (isZh ? '操作' : 'Action') + '</th></tr></thead><tbody>';
       var rows = d.items || [];
       rows.forEach(function (item, idx) {
         html += '<tr><td class="row-number">' + (idx + 1) + '</td>';
@@ -138,8 +147,9 @@
           } else if (c.type === 'number') {
             var cls = ' text-' + (c.align || 'center');
             var step = c.step ? ' step="' + c.step + '"' : '';
-            var ro = c.readonly ? ' readonly style="background:var(--bg);"' : '';
-            html += '<td><input class="input-field input-field-xs' + cls + '" type="number" min="0"' + step + ' value="' + val + '"' + (c.readonly ? ro : ' onchange="' + oc + '"') + '></td>';
+            var ro = c.readonly ? ' readonly' : '';
+            var ocAttr = c.noChange ? '' : ' onchange="' + oc + '"';
+            html += '<td><input class="input-field input-field-xs' + cls + '" type="number" min="0"' + step + ' value="' + val + '"' + ro + ocAttr + '></td>';
           } else {
             var cls2 = c.align ? ' text-' + c.align : '';
             html += '<td><input class="input-field input-field-xs' + cls2 + '" value="' + val + '" onchange="' + oc + '"></td>';
@@ -158,6 +168,9 @@
       var tb = totalsHtml(ctx, d, isZh, isFld);
       if (tb) html += tb;
     }
+
+    // 3.5) 明细之后、汇总之前的分区（销售合同的商业条款）
+    (s.afterItems || []).forEach(function (sec) { html += renderSection(sec); });
 
     // 4) 复合汇总区（详细装箱单：合计 + 备注 + 签署合成一块）
     if (s.summary) {
@@ -203,6 +216,22 @@
           dec.fields.forEach(function (f) {
             if (!decShow(f.key)) return;
             html += fieldHtml(f, d, isZh, H, ctx);
+          });
+          html += '</div>';
+        }
+        // 两列签署块（销售合同：卖方签署 / 买方签署，各带 h4 小标题）
+        if ((dec.signatureBlocks || []).length) {
+          html += '<div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:20px;">';
+          dec.signatureBlocks.forEach(function (blk) {
+            var anyBlk = blk.fields.some(function (f) { return decShow(f.key); });
+            if (!anyBlk) return;
+            html += '<div><h4 style="font-size:14px;margin-bottom:8px;color:var(--text-secondary);">'
+              + titleText(ctx, blk.titleZh, blk.titleEn) + '</h4>';
+            blk.fields.forEach(function (f) {
+              if (!decShow(f.key)) return;
+              html += fieldHtml(f, d, isZh, H, ctx);
+            });
+            html += '</div>';
           });
           html += '</div>';
         }

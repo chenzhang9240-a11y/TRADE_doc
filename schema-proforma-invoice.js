@@ -77,7 +77,7 @@
         { key: 'items.qty', field: 'qty', label: 'QTY', labelCn: '数量', type: 'number', align: 'center' },
         { key: 'items.unitOfMeasure', field: 'unitOfMeasure', label: 'UNIT', labelCn: '单位', type: 'text', align: 'center' },
         { key: 'items.unitPrice', field: 'unitPrice', label: 'Unit Price', labelCn: '单价', type: 'number', align: 'right', step: '0.01' },
-        { key: 'items.totalAmount', field: 'totalAmount', label: 'Total Amount', labelCn: '金额', type: 'number', align: 'right', step: '0.01', readonly: true }
+        { key: 'items.totalAmount', field: 'totalAmount', label: 'Total Amount', labelCn: '金额', type: 'number', align: 'right', step: '0.01', readonly: true, noChange: true }
       ]
     },
 

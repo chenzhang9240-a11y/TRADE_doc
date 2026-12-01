@@ -106,6 +106,8 @@
 </div>
 <script src="common.js"></script>
 <script src="orders.js"></script>
+<script src="doc-engine.js"></script>
+<script src="schema-trade-contract.js"></script>
 <script src="excel-export.js"></script>
 <script>
 var DT='trade_contract',DT_META=DOC_META[DT],lang=getLang(),dark=isDark(),previewLang='en',data=null,showClearConfirm=false;
@@ -220,6 +222,24 @@ function renderForm(){
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
   renderTmplBar();
   var h='';
+  // ===== 统一引擎试点（?engine=1）=====
+  // 只接管表单。预览/导出仍走下面的原代码。
+  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+    var engHtml = DOC_ENGINE.renderForm(DT, {
+      data: d, isZh: isZh, isFld: isFld, tr: tr,
+      titleFn: fB,
+      setter: 'window._tcSet', itemSetter: 'window._tcItem',
+      addItem: 'window._tcAddItem()', removeItem: 'window._tcRemoveItem',
+      helpers: { input: lI, date: lID },
+      totals: function (doc, zh) {
+        return [{ label: zh ? '总金额' : 'Total Amount', value: doc.totalAmount || '' }];
+      }
+    });
+    if (engHtml !== null) {
+      document.getElementById('form-container').innerHTML = engHtml;
+      return;
+    }
+  }
   // Seller Info
   if(isFld('seller.sellerCompany')||isFld('seller.sellerAddress')||isFld('seller.sellerName')||isFld('seller.sellerPhone')||isFld('seller.sellerEmail')||isFld('seller.sellerTaxId')){
     h+='<div class="section-card"><h3>'+fB(isZh?'卖方信息':'Seller Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
