@@ -5,7 +5,7 @@
 - **Repository**: https://github.com/chenzhang9240-a11y/TRADE_doc
 - **License**: MIT（见 `LICENSE`）
 - **Tech**: 原生 HTML / CSS / JavaScript（无框架、无打包）
-- **表单渲染**: `doc-engine.js` + 每页一份 `schema-*.js`（13 个单证页默认生效，`?legacy=1` 回旧实现）
+- **表单渲染**: `doc-engine.js` + 每页一份 `schema-*.js`（14 个单证页默认生效，`?legacy=1` 回旧实现）
 - **PDF**: 默认浏览器打印（矢量、文字可搜索、表头跨页重复）；`html2pdf.bundle.min.js` 仅用于预览页的「图片版 PDF」
 - **Excel**: `exceljs@4.4.0` 本地副本 `exceljs.bundle.min.js` 优先，CDN 兜底 + 自研 `excel-export.js`
 - **Data**: 浏览器 localStorage，100% 本地；首页可导出 / 恢复 JSON 备份
@@ -49,13 +49,13 @@ TRADE_doc/
 ├── common.css                      # 共享样式（1203 行）：设计系统、深色主题、移动端、打印样式
 ├── excel-export.js                 # Excel 导出（1582 行）：每种单证一个渲染器
 ├── orders.js                       # 订单数据层 + 两级单据字段映射（523 行）
-├── doc-engine.js                   # 统一表单引擎（342 行，13 页共用）
-├── schema-*.js                     # 13 份字段描述（每页一份：分区 / 字段 / 明细列 / 合计）
+├── doc-engine.js                   # 统一表单引擎（约 480 行，14 页共用）
+├── schema-*.js                     # 14 份字段描述（每页一份：分区 / 字段 / 明细列 / 合计 / 模式 Tab）
 ├── sw.js                           # Service Worker（离线缓存，仅真实域名注册）
 ├── html2pdf.bundle.min.js          # 图片版 PDF 库
 ├── exceljs.bundle.min.js           # ExcelJS 4.4.0 本地副本（离线导出）
 │
-├── tests/                          # Playwright 回归（201 例）+ _fixtures 预览金标准
+├── tests/                          # Playwright 回归（205 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml      # CI：语法检查 + 全量回归
 ├── docs/guide/                     # 架构 / 功能 / 导出 / 工程 / 决策 五章
 ├── docs/superpowers/               # specs 设计文档、plans 实施计划与设计稿、sdd 任务报告
@@ -131,10 +131,11 @@ TRADE_doc/
 
 ### Unified Form Engine（2026-12 转正）
 
-- `doc-engine.js` 吃 schema 出表单；13 个单证页**默认**由它渲染，`?legacy=1`（或 `?engine=0`）回页面的旧 `renderForm()`
+- `doc-engine.js` 吃 schema 出表单；14 个单证页**默认**由它渲染，`?legacy=1`（或 `?engine=0`）回页面的旧 `renderForm()`
 - schema 能表达：分区 / 字段 / 明细列（宽度、只读、对齐、横向滚动）/ `extraTables`（提单的集装箱第二张表）/ `summary` 复合块 / `sectionsAfter` / `alwaysShow` / `titleFn` / `logoBlock`
+- 阶段 E 新增：`modes`（模式 Tab：当前模式的字段 / 明细 / 汇总 + 卡片内页脚，发货人委托书的海运 / 空运）、字段级 `onchange`（不同模式不同 setter、布尔转换、副作用重算）、`items.rowsPath` / `call` / `remove`（把表绑到 `sea.items` / `air.items`）
 - 门禁：**结构等价**（默认 vs legacy 的字段名、setter、分区、明细列、行数、合计逐项相等）+ **预览金标准**（`tests/_fixtures/*-preview.html` 两种模式下 `outerHTML` 逐字符相等）+ 双语一致
-- 未接入的两页：成本估算（双 Tab + 嵌套成本段）、发货人委托书（海运 / 空运双 Tab + 自有模板栏）
+- 未接入的一页：**成本估算**——5 运输模式 × 4 成本段 × 11 列计算表（币种下拉、计算列、小计行）+ 汇率表 + 自定义合计区，属于表格计算而非普通表单；强接会让 schema 比手写代码更长，故保留手写
 - 引擎目前**只接管表单**；预览 / PDF / Excel 仍是各页手写版式，导出模板未动
 
 ### Orders & Two-Level Document Chain
@@ -347,7 +348,7 @@ TRADE_doc/
 | 其他 | 无行级自动计算（合计由页面级函数处理） |
 
 ### Testing
-- **Playwright 回归网，201 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
+- **Playwright 回归网，205 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
 - `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（Linux/CI 用 `python3`），`locale: zh-CN`、`timezoneId: Asia/Shanghai`、`workers: 1`、失败截图
 - 主要 spec：`smoke`（19 页加载/预览/示例）、`totals`（合计联动）、`export`（Excel/PDF 管线）、`save`（保存反馈）、`validate`（导出前体检）、`mobile`（390px）、`i18n`（英文零中文）、`offline`（断网/SW/汇率缓存）、`templates` + `templates-v2`、`orders` + `order-writeback` + `doc-chain`（订单与两级单据）、`schema-snapshot`（19 页字段契约基线）、`backup`（备份/恢复）、`hygiene`、`ai`、以及 6 个统一引擎 spec
 - 引擎三重门禁：结构等价（默认 vs `?legacy=1`）、预览金标准（`tests/_fixtures/*-preview.html` 逐字符）、双语一致

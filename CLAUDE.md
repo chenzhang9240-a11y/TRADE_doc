@@ -28,7 +28,7 @@
 | 14 | **改任何字段必须更新字段契约基线**：`node tests/_update-schema-baseline.js`，并 `git diff` 确认变化就是你想改的 | 基线红是提醒不是噪音；绕过它等于拆掉安全网 |
 | 15 | **单据是两级链**：订单只直接开一级（形式发票/商业发票/装箱单/详细装箱单），提单/原产地证/保险单/报关单是二级，从「当前发票 + 装箱单」派生（`DOC_CHAIN` / `DOC_TO_DOC`） | 二级单据的 `invoiceNo` 只能来自发票；按订单填，原产地证和报关单**一个字段都填不出来** |
 | 16 | **「生成 = 快照」**：不写自动同步。一级单据可「回写订单」（空值不写、明细行数不一致不写）；二级单据**不许回写订单**，只能「重新从底稿取数」（只覆盖商业字段、覆盖前列出会变几个值） | 自动化会用没填完的单据清空主数据，或把两套数据搞乱 |
-| 17 | **13 个单证页的「表单」由 `doc-engine.js` + `schema-*.js` 渲染（默认生效）**：改字段必须同时改 schema，否则 `?legacy=1` 与默认路径会不一致（结构等价测试会红）；新逻辑写进 schema/引擎，**不要往页面的旧 `renderForm` 里加东西**；`?legacy=1` 只是退路，不是第二实现 | 两边悄悄分叉：串键（写进另一个字段）、丢 placeholder、空下拉——`?legacy=1` 期间看不出来，转正后才炸 |
+| 17 | **14 个单证页的「表单」由 `doc-engine.js` + `schema-*.js` 渲染（默认生效）**：改字段必须同时改 schema，否则 `?legacy=1` 与默认路径会不一致（结构等价测试会红）；新逻辑写进 schema/引擎，**不要往页面的旧 `renderForm` 里加东西**；`?legacy=1` 只是退路，不是第二实现。成本估算（多级成本表 + 计算列 + 小计行）仍是手写，见 `docs/guide/02-features-core.md` 的说明 | 两边悄悄分叉：串键（写进另一个字段）、丢 placeholder、空下拉——`?legacy=1` 期间看不出来，转正后才炸 |
 
 ---
 
@@ -46,7 +46,7 @@
 | 订单主数据 + 预填映射 | `orders.js`：`loadOrders` / `ORDER_FIELD_MAP` / `startOrderDoc`；消费端 `common.js` 的 `applyOrderPrefill()` |
 | 离线缓存清单 | `sw.js` 的 `ASSETS` / `VERSION` |
 | 字段契约基线 | `tests/_schema-baseline.json`（生成器 `tests/_update-schema-baseline.js`） |
-| 统一引擎（**已转正**） | `doc-engine.js` + 13 份 schema，**默认生效**；`?legacy=1` 回旧实现；预览金标准 `tests/_fixtures/` 下 13 份 |
+| 统一引擎（**已转正**） | `doc-engine.js` + 14 份 schema，**默认生效**；`?legacy=1` 回旧实现；预览金标准 `tests/_fixtures/` 下 14 份 |
 
 ---
 
@@ -59,9 +59,9 @@ cd C:\Users\chenz\Documents\GitHub\TRADE_doc
 python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/index.html
 
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
-node --check common.js && node --check excel-export.js && node --check orders.js
+node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js
 
-# 全量回归（201 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（205 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
@@ -83,7 +83,7 @@ node tests/_update-schema-baseline.js && git diff tests/_schema-baseline.json
 4. **小步提交** —— 一项改动一个 commit，每步都能单独 `git revert`
 5. **改完更新文档** —— 硬约束变了改本文件；细节变了改 `docs/guide/` 对应章节
 
-**提交前自检**：`node --check` × 3 → `npm test` 全绿 → 涉及字段变化的已更新基线 → 涉及站点内容的已 bump `sw.js` 的 `VERSION`。
+**提交前自检**：`node --check` × 4 → `npm test` 全绿 → 涉及字段变化的已更新基线 → 涉及站点内容的已 bump `sw.js` 的 `VERSION`。
 
 ---
 
@@ -103,9 +103,9 @@ node tests/_update-schema-baseline.js && git diff tests/_schema-baseline.json
 
 | 日期 | 决策 |
 |---|---|
+| 2026-12-02 | **阶段 E · 发货人委托书接入引擎（14/15）**：新增 `modes`（海运/空运 Tab + 面板内字段/明细/汇总）、字段级 `onchange`、`items.rowsPath/call/remove`。海运 47 字段、空运 50 字段与旧实现逐项相等，两种模式整页截图 **SHA256 逐字节相同**，预览金标准锁定导出。**成本估算不接入**：5 模式 × 4 成本段 × 11 列计算表（币种下拉、计算列、小计行）是表格计算不是普通表单，强接会让 schema 比原代码更长 |
 | 2026-12-01 | **引擎转正**：13 个单证页的**表单**默认由 `doc-engine.js` + `schema-*.js` 渲染，`?legacy=1` 保留旧实现作退路。转正当场抓出三个「两种实现各自都能跑」时看不出来的 bug：报价单/详细装箱单的条款字段**串键**（`termsAndConditions` / `packingRemarks` 写成 `terms` / `remarks`，会静默把数据分成两份）、币种下拉**变空**（`CURRENCIES` 是 `const`，`window.CURRENCIES` 取不到）、CI 两个 placeholder 漏抄。加固：引擎测试改为比**字段名**而非只比数量 |
 | 2026-12-01 | **统一引擎铺到 13 页**（分 5 批）：每页一份 schema（约 100 行）+ 一份**预览金标准**（`tests/_fixtures/*-preview.html`，两种模式下逐字符相等）。全程**没有改动任何导出模板** —— 引擎只接管表单，预览/PDF 仍走各页手写版式 |
-| 2026-11-30 | **改两级单据链（推倒 1d 的错误前提）**：订单只直接开一级单据（PI/CI/PL/CPL），二级（BL/CO/保险/报关）从「当前发票 + 装箱单」派生。实测按订单填，原产地证和报关单**一个字段都填不出来**（`invoiceNo` 只来自发票） |
 
 更早的决策（B0–B6、P0 止血、合计自动化、PDF 页边距等）全部在 [05-decisions.md](docs/guide/05-decisions.md)。
 

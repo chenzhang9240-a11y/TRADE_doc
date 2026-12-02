@@ -309,8 +309,10 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | 保险单 / 原产地证 / 报关单（Edit 页） | ✅ 同上，第七～九页（这三页没有模板系统，字段无条件渲染） |
 | 受益人证明 / 熏蒸证明 / 检验证明（Edit 页） | ✅ 同上，第十～十二页（只有检验证明有明细表） |
 | 提单（Edit 页） | ✅ 同上，第十三页（**唯一有两张重复表**：货品明细 + 集装箱） |
+| 发货人委托书（Edit 页） | ✅ 同上，第十四页（阶段 E · 2026-12：**海运 / 空运模式 Tab** + 两张明细表） |
+| 成本估算（Edit 页） | ❌ **不接入**：五种运输模式 × 多级成本表 + 计算列 + 小计行，是表格计算不是普通表单，见下 |
 | 商业发票的**预览**（Preview 页 → PDF/打印） | ❌ **完全不碰**，仍走页面原代码 |
-| 其它 18 个页面 | ❌ 不动 |
+| 其它页面（4 个工具 + 订单页） | ❌ 不动 |
 
 切换方式（2026-12 转正后）：**默认就走引擎**。`?legacy=1` 强制回到页面的旧 `renderForm`（自救开关，至少保留一个版本）；`?engine=0` 同上（旧链接兼容）。
 
@@ -333,9 +335,12 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | `schema-insurance-policy.js` / `schema-certificate-of-origin.js` / `schema-customs-declaration.js` | 保险单 / 原产地证 / 报关单：整页 `alwaysShow`（无模板系统），报关单合计在明细卡片内 |
 | `schema-beneficiary-certificate.js` / `schema-fumigation-certificate.js` / `schema-inspection-certificate.js` | 受益人 / 熏蒸 / 检验证明：无明细或 6 列明细，均无合计 |
 | `schema-bill-of-lading.js` | 提单：5 个信息分区 + 货品明细 + **集装箱第二张表**（`extraTables`）+ 汇总与签发 |
+| `schema-shipper-letter-instruction.js` | 发货人委托书：4 个共享信息区 + **模式 Tab（`modes`）** + 两张明细表（`items.rowsPath`）+ 两套汇总 |
 | `tests/_fixtures/ci-preview.html` | 商业发票预览金标准快照（3718 bytes），守住"导出不许变" |
 | `tests/_fixtures/pl-preview.html` | 装箱单预览金标准快照（3387 bytes） |
+| `tests/_fixtures/sli-preview.html` | 发货人委托书预览金标准（5018 bytes，2026-12 新增） |
 | `tests/ci-engine.spec.js` | 5 条：结构等价 / 编辑能存 / 两种模式下预览都与快照相等 / 模板弹窗可用 |
+| `tests/engine-sli.spec.js` | 4 条：海运/空运两种模式的结构等价、预览金标准、引擎模式下的存取/Tab/明细/合计 |
 
 **结构等价的判定口径**（`tests/ci-engine.spec.js`）：字段数量、每个字段的 `onchange`、
 setter 名字集合、分区标题与顺序、明细列、明细行数、合计文本 —— 全部相等。
@@ -399,7 +404,7 @@ setter 名字集合、分区标题与顺序、明细列、明细行数、合计�
 
 ### 转正（2026-12-01）
 
-引擎从"可选"改成**默认**：13 页的表单默认由 `doc-engine.js` 渲染。
+引擎从"可选"改成**默认**：13 页的表单默认由 `doc-engine.js` 渲染（2026-12-02 扩到 14 页，见下）。
 
 | | 说明 |
 |---|---|
@@ -421,3 +426,38 @@ setter 名字集合、分区标题与顺序、明细列、明细行数、合计�
 - 所有引擎测试现在都比 **字段名**（从 `onchange` 里抽），不再只比数量 ——
   数量相同、setter 同名、但键不同的情况，以前是漏网的。
 - 新增一条"币种下拉与旧实现逐项一致"的回归测试（双语）。
+
+### 第十四页：发货人委托书（阶段 E · 2026-12-02）
+
+这一页和前面 13 页的形状不同：**海运 / 空运两个模式**，两套字段、两张明细表、两套汇总。
+
+引擎为此新增三件事（只在新 schema 里使用，13 页的旧路径一行未动）：
+
+| 能力 | 用途 |
+|---|---|
+| `modes` | Tab 栏 + 当前模式的 `sections` / `items` / `totalsHtml` + 卡片内 `footer`；`dataPath` 把 `data.sea` / `data.air` 合并成字段取值来源 |
+| 字段级 `onchange` | 两个模式的 setter 不同（`_sliSetSea` / `_sliSetAir`）；布尔下拉需要 `this.value==='true'`；空运货币要顺带 `_sliCalcTotals();renderForm()` |
+| `items.rowsPath` / `call` / `remove` | 两张表分别绑 `sea.items` / `air.items`，setter 多一个 mode 参数：`_sliItem('sea', idx, field, value)` |
+
+**验证结果**：
+
+- 海运 47 个字段、空运 50 个字段；字段名、`onchange`、label、`h3`/`h4` 标题、表头、行数、合计文本 **全部逐项相等**；
+- 两种模式下整页截图 **SHA256 逐字节相同**（`test-results/sli-sea-*.png`、`sli-air-*.png`）；
+- 预览金标准 `tests/_fixtures/sli-preview.html`，两种模式逐字符相等；
+- 引擎模式下的行为用例（字段保存 / Tab 切换 / 明细增删 / 合计 / 布尔 / 货币重算 / 刷新保持）全绿。
+
+**已知遗留（旧实现就有，本次原样保留）**：海运「付款条款」读的是顶层 `d.paymentTerms`，
+写的却是 `data.sea.paymentTerms` —— 改了不会回显。转引擎时保持等价，没有顺手改，
+避免在同一个提交里混进行为变更。
+
+### 成本估算为什么没接
+
+不是"字段多"，而是**形状不对**：
+
+- 5 个运输模式 × 4 个成本段 × 每段一张 11 列表（币种下拉、`totalCost` / `totalSell` 计算列、毛利列、**小计行**）；
+- 外加汇率表（下拉 + 数字 + 删除）、折算人民币的自定义合计区；
+- 引擎的 `sections` / `items` 是"普通表单 + 一张明细表"，要表达它得再加一套**表格计算**能力
+  （多表 / 计算列 / 小计行 / 行内下拉），schema 会比现在 230 行的 `renderForm` 更长、更难读。
+
+**结论：不接入**，保留手写实现。这条判断写进了 [CLAUDE.md](../../CLAUDE.md) 硬约束 17，
+避免以后反复尝试同一条路。

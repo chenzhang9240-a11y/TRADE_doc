@@ -55,8 +55,8 @@ TRADE_doc/
 ├── common.css                   58KB  # ★ 共享样式（1203 行，含深色主题、移动端、打印样式）
 ├── excel-export.js              68KB  #   Excel 导出（1582 行，每种单证一个渲染器）
 ├── orders.js                    23KB  #   订单数据层 + 两级单据映射（523 行）
-├── doc-engine.js                18KB  #   统一表单引擎（342 行，13 页共用）
-├── schema-*.js                  ~6KB  #   13 份字段描述（每页一份：分区/字段/明细列/合计）
+├── doc-engine.js                18KB  #   统一表单引擎（约 480 行，14 页共用）
+├── schema-*.js                  ~6KB  #   14 份字段描述（每页一份：分区/字段/明细列/合计，含模式 Tab）
 ├── exceljs.bundle.min.js      925KB  #   ExcelJS 4.4.0 本地副本（离线导出 Excel）
 ├── html2pdf.bundle.min.js     906KB  #   图片版 PDF 库（默认走浏览器矢量打印）
 ├── sw.js                        3KB  #   Service Worker（离线缓存，仅真实域名注册）
@@ -248,7 +248,7 @@ function renderAll() {
 
 页面**不覆盖** `renderAll()`，只提供 `renderForm()` / `renderPreview()` / `renderHistory()` 三个函数（以及模板页面额外的 `renderTmplBar()` / `renderTmplModal()`）。
 
-> **2026-12 起：13 个单证页的 `renderForm()` 只做两件事**——① 绑定动作栏按钮，② 调 `DOC_ENGINE.renderForm(DT, ctx)` 把表单交给引擎（见 [02-features-core.md](02-features-core.md) 的「统一引擎」一节）。
+> **2026-12 起：14 个单证页的 `renderForm()` 只做两件事**——① 绑定动作栏按钮，② 调 `DOC_ENGINE.renderForm(DT, ctx)` 把表单交给引擎（见 [02-features-core.md](02-features-core.md) 的「统一引擎」一节）。
 > 页面里那份旧的手写渲染代码仍保留，但只在 `?legacy=1` 时执行，属于退路；**新逻辑写进 `schema-*.js`，不要再往旧 `renderForm` 里加东西**（硬约束 17）。
 > 预览 `renderPreview()` 尚未接入引擎，仍是每页手写版式。
 
@@ -410,9 +410,9 @@ userKey('ai_prefill_' + DT)       // AI 预填数据，页面 init 一次性消�
 
 ## 表单渲染模式
 
-> **13 个单证页（商业发票、装箱单、形式发票、详细装箱单、报价单、销售合同、保险单、
-> 原产地证、报关单、受益人/熏蒸/检验证明、提单）已改由 `doc-engine.js` 渲染**，
-> 字段在各自 `schema-*.js` 里声明（分区 / 字段 / 明细列 / 合计口径 / 第二张表）。
+> **14 个单证页（商业发票、装箱单、形式发票、详细装箱单、报价单、销售合同、保险单、
+> 原产地证、报关单、受益人/熏蒸/检验证明、提单、发货人委托书）已改由 `doc-engine.js` 渲染**，
+> 字段在各自 `schema-*.js` 里声明（分区 / 字段 / 明细列 / 合计口径 / 第二张表 / 模式 Tab）。
 > 下面这段是**旧实现的写法**，仍作为 `?legacy=1` 的退路保留，可作为新增字段时的对照。
 
 
