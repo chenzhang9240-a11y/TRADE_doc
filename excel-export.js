@@ -1474,6 +1474,75 @@ function _renderShippingMark(wb, data) {
 
 // ===== Main Export Entry =====
 
+// 把一张单据渲染进给定 workbook（单张导出与整套导出共用）
+function renderDocToWorkbook(wb, dt, data) {
+  switch(dt) {
+    case 'commercial_invoice':
+      _renderCommercialInvoice(wb, data);
+      break;
+    case 'commercial_quotation':
+      _renderCommercialQuotation(wb, data);
+      break;
+    case 'packing_list':
+      _renderPackingList(wb, data);
+      break;
+    case 'commercial_packing_list':
+      _renderCommercialPackingList(wb, data);
+      break;
+    case 'trade_contract':
+      _renderTradeContract(wb, data);
+      break;
+    case 'bill_of_lading':
+      _renderBillOfLading(wb, data);
+      break;
+    case 'cost_estimation':
+      _renderCostEstimation(wb, data);
+      break;
+    case 'shipper_letter_instruction':
+      _renderShipperLetterInstruction(wb, data);
+      break;
+    case 'proforma_invoice':
+      _renderProformaInvoice(wb, data);
+      break;
+    case 'certificate_of_origin':
+      _renderCertificateOfOrigin(wb, data);
+      break;
+    case 'insurance_policy':
+      _renderInsurancePolicy(wb, data);
+      break;
+    case 'customs_declaration':
+      _renderCustomsDeclaration(wb, data);
+      break;
+    case 'inspection_certificate':
+      _renderInspectionCertificate(wb, data);
+      break;
+    case 'fumigation_certificate':
+      _renderFumigationCertificate(wb, data);
+      break;
+    case 'beneficiary_certificate':
+      _renderBeneficiaryCertificate(wb, data);
+      break;
+    case 'currency_converter':
+      _renderCurrencyConverter(wb, data);
+      break;
+    case 'invoice_number':
+      _renderInvoiceNumber(wb, data);
+      break;
+    case 'payment_calculator':
+      _renderPaymentCalculator(wb, data);
+      break;
+    case 'shipping_mark':
+      _renderShippingMark(wb, data);
+      break;
+    default:
+      var ws = wb.addWorksheet('Sheet1');
+      ws.getCell(1, 1).value = 'Export not available for: ' + dt;
+      ws.getCell(1, 1).font = { size:14, name:'Arial' };
+      ws.getCell(2, 1).value = 'Please select a document type with Excel export support.';
+      ws.getCell(2, 1).font = { size:11, name:'Arial' };
+  }
+}
+
 function doExportExcel(dt, data) {
   // 与 PDF 导出共用同一套导出前自检，避免「PDF 被拦、Excel 却静默导出错数据」
   if (typeof confirmExportIssues === 'function' && !confirmExportIssues(dt, data)) return;
@@ -1482,71 +1551,7 @@ function doExportExcel(dt, data) {
     wb.creator = 'TRADE_doc';
     wb.created = new Date();
 
-    switch(dt) {
-      case 'commercial_invoice':
-        _renderCommercialInvoice(wb, data);
-        break;
-      case 'commercial_quotation':
-        _renderCommercialQuotation(wb, data);
-        break;
-      case 'packing_list':
-        _renderPackingList(wb, data);
-        break;
-      case 'commercial_packing_list':
-        _renderCommercialPackingList(wb, data);
-        break;
-      case 'trade_contract':
-        _renderTradeContract(wb, data);
-        break;
-      case 'bill_of_lading':
-        _renderBillOfLading(wb, data);
-        break;
-      case 'cost_estimation':
-        _renderCostEstimation(wb, data);
-        break;
-      case 'shipper_letter_instruction':
-        _renderShipperLetterInstruction(wb, data);
-        break;
-      case 'proforma_invoice':
-        _renderProformaInvoice(wb, data);
-        break;
-      case 'certificate_of_origin':
-        _renderCertificateOfOrigin(wb, data);
-        break;
-      case 'insurance_policy':
-        _renderInsurancePolicy(wb, data);
-        break;
-      case 'customs_declaration':
-        _renderCustomsDeclaration(wb, data);
-        break;
-      case 'inspection_certificate':
-        _renderInspectionCertificate(wb, data);
-        break;
-      case 'fumigation_certificate':
-        _renderFumigationCertificate(wb, data);
-        break;
-      case 'beneficiary_certificate':
-        _renderBeneficiaryCertificate(wb, data);
-        break;
-      case 'currency_converter':
-        _renderCurrencyConverter(wb, data);
-        break;
-      case 'invoice_number':
-        _renderInvoiceNumber(wb, data);
-        break;
-      case 'payment_calculator':
-        _renderPaymentCalculator(wb, data);
-        break;
-      case 'shipping_mark':
-        _renderShippingMark(wb, data);
-        break;
-      default:
-        var ws = wb.addWorksheet('Sheet1');
-        ws.getCell(1, 1).value = 'Export not available for: ' + dt;
-        ws.getCell(1, 1).font = { size:14, name:'Arial' };
-        ws.getCell(2, 1).value = 'Please select a document type with Excel export support.';
-        ws.getCell(2, 1).font = { size:11, name:'Arial' };
-    }
+    renderDocToWorkbook(wb, dt, data);
 
     var prefix = PDF_PREFIX[dt] || 'document';
     var ref = getDocRef(dt, data);
@@ -1578,5 +1583,52 @@ function doExportExcel(dt, data) {
     var btn = document.querySelector('[data-excel-btn]');
     if (btn) { btn.disabled = false; btn.textContent = I18N[lang].exportExcel; }
     alert(I18N[lang].exportExcel + ' failed: ' + err.message);
+  });
+}
+
+// ===== F1：整套导出（一个 workbook，多 sheet）=====
+// entries = [{ dt, data }]；调用方负责先做导出前体检（collectExportIssues）与缺张确认。
+function doExportExcelBundle(entries, meta) {
+  meta = meta || {};
+  return ensureExcelJs().then(function () {
+    var wb = new ExcelJS.Workbook();
+    wb.creator = 'TRADE_doc';
+    wb.created = new Date();
+
+    // 各单据的渲染器自己命名 sheet（装箱单与详细装箱单都叫 Packing List），这里统一去重
+    var used = {};
+    var origAdd = wb.addWorksheet.bind(wb);
+    wb.addWorksheet = function (name, opts) {
+      var base = String(name || 'Sheet');
+      var n = base, i = 2;
+      while (used[n]) { n = base.slice(0, 27) + ' (' + i + ')'; i++; }
+      used[n] = true;
+      return origAdd(n, opts);
+    };
+
+    entries.forEach(function (e) {
+      try { renderDocToWorkbook(wb, e.dt, e.data); }
+      catch (err) { console.error('[TRADE_doc] bundle render failed:', e.dt, err && err.message); }
+    });
+
+    var names = wb.worksheets.map(function (ws) { return ws.name; });
+    window.__bundleSheets = names;
+
+    var orderNo = String(meta.orderNo || '').replace(/[\\/:*?"<>|\s]+/g, '_');
+    var stamp = new Date().toISOString().slice(0, 10);
+    var filename = 'TRADE_doc_bundle_' + (orderNo ? orderNo + '_' : '') + stamp + '.xlsx';
+
+    return wb.xlsx.writeBuffer().then(function (buf) {
+      var blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      return names;
+    });
   });
 }

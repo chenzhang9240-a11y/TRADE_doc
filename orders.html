@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="common.css">
 <script src="common.js"></script>
 <script src="orders.js"></script>
+<script src="excel-export.js"></script>
 </head>
 <body>
 <main class="container" id="orders-app"></main>
@@ -49,6 +50,7 @@
 var appLang = getLang();
 var editing = null;   // 正在编辑的订单对象（null = 列表视图）
 var bundleId = null;  // 正在展开「单据包」的订单 id
+var bundleResult = null; // 上一次「一键生成整套」的结果（只用于回显，不持久化）
 
 function t(zh, en) { return appLang === 'zh' ? zh : en; }
 function money(n, cur) { return (cur || 'USD') + ' ' + (n || 0).toFixed(2); }
@@ -72,6 +74,18 @@ function renderNav() {
 function renderBundle(o) {
   var h = '<div class="ord-card" style="margin:8px 0 0;"><h2>' + t('单据包', 'Document Bundle')
     + ' <span class="ord-meta">' + esc2(o.no || '') + '</span></h2>';
+
+  // 阶段 F：整套操作。默认跳过已有；覆盖是破坏性操作，必须显式点第二个按钮再确认。
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 12px;">'
+    + '<button class="btn btn-primary btn-sm" data-bundle-act="generate">' + t('生成整套（跳过已有）', 'Generate all (skip existing)') + '</button>'
+    + '<button class="btn btn-secondary btn-sm" data-bundle-act="regenerate">' + t('重新生成（覆盖）', 'Regenerate (overwrite)') + '</button>'
+    + '<button class="btn btn-secondary btn-sm" data-bundle-act="excel">' + t('导出整套 Excel', 'Bundle Excel') + '</button>'
+    + '<button class="btn btn-secondary btn-sm" data-bundle-act="pdf">' + t('打印整套 PDF', 'Bundle PDF') + '</button>'
+    + '</div>';
+
+  if (bundleResult && bundleResult.orderId === o.id) {
+    h += '<div class="ord-meta" style="margin:-4px 0 10px;">' + bundleResultText(bundleResult) + '</div>';
+  }
 
   [1, 2].forEach(function (level) {
     var docs = ORDER_DOC_TYPES.filter(function (d) { return d.level === level; });
@@ -103,16 +117,174 @@ function renderBundle(o) {
             + t('用底稿填这张', 'Prefill from base docs') + '</button>';
         }
       }
+      var open = existing
+        ? '<a class="btn btn-secondary btn-sm" href="' + esc2(d.page) + '">' + t('打开', 'Open') + '</a>'
+        : '';
       h += '<div class="ord-bundle-item">'
         + '<div><div>' + esc2(appLang === 'zh' ? d.labelZh : d.labelEn) + '</div>'
         + '<div class="ord-meta">' + status + '</div></div>'
-        + btn + '</div>';
+        + '<div style="display:flex;gap:6px;">' + btn + open + '</div></div>';
     });
     h += '</div></div>';
   });
 
   h += '</div>';
   return h;
+}
+
+// 上一次批量生成的结果文案（只回显，不写库）
+function bundleResultText(r) {
+  var labelOf = function (dt) {
+    var d = ORDER_DOC_TYPES.filter(function (x) { return x.dt === dt; })[0];
+    return d ? (appLang === 'zh' ? d.labelZh : d.labelEn) : dt;
+  };
+  var reasonOf = function (code) {
+    if (code === 'missing-parents') return t('缺底稿', 'missing base docs');
+    if (code === 'no-mapping') return t('无字段映射', 'no mapping');
+    if (code === 'save-failed') return t('保存失败', 'save failed');
+    return code || t('失败', 'failed');
+  };
+  var parts = [t('已生成 ', 'Generated ') + r.generated.length];
+  if (r.skipped.length) parts.push(t('跳过 ', 'skipped ') + r.skipped.length + t('（已存在）', ' (existing)'));
+  if (r.failed.length) {
+    parts.push(t('失败 ', 'failed ') + r.failed.map(function (f) { return labelOf(f.dt) + '（' + reasonOf(f.reason) + '）'; }).join('、'));
+  }
+  return parts.join(' · ');
+}
+
+// ===== 阶段 F：整套生成 / 整套导出 =====
+function bundleExportEntries(o) {
+  return bundleDocEntries(o).filter(function (e) { return e.exists && e.data; });
+}
+
+function bundleIssueLines(entries) {
+  var lines = [];
+  entries.forEach(function (e) {
+    var issues = (typeof collectExportIssues === 'function') ? collectExportIssues(e.dt, e.data) : [];
+    if (issues.length) {
+      lines.push((appLang === 'zh' ? e.labelZh : e.labelEn) + '：' + issues.join(appLang === 'zh' ? '；' : '; '));
+    }
+  });
+  return lines;
+}
+
+function doGenerateBundle(o, overwrite) {
+  if (overwrite) {
+    var existing = bundleDocEntries(o).filter(function (e) { return e.exists; });
+    if (existing.length) {
+      var names = existing.map(function (e) { return appLang === 'zh' ? e.labelZh : e.labelEn; }).join(t('、', ', '));
+      if (!confirm(t('以下单据已有内容，将被覆盖：\n', 'These documents will be overwritten:\n') + names
+        + t('\n\n继续？', '\n\nContinue?'))) return;
+    }
+  }
+  var r = generateOrderBundle(o, { overwrite: overwrite });
+  bundleResult = { orderId: o.id, generated: r.generated, skipped: r.skipped, failed: r.failed };
+  render();
+  var msg = t('已生成 ', 'Generated ') + r.generated.length
+    + (r.skipped.length ? t(' · 跳过 ', ' · skipped ') + r.skipped.length : '')
+    + (r.failed.length ? t(' · 失败 ', ' · failed ') + r.failed.length : '');
+  showToast(msg, r.failed.length ? 'warn' : undefined);
+}
+
+function exportOrderBundleExcel(o) {
+  var entries = bundleExportEntries(o);
+  if (!entries.length) { showToast(t('还没有生成任何单据', 'No documents yet'), 'warn'); return; }
+  var missing = ORDER_DOC_TYPES.length - entries.length;
+  if (missing > 0 && !confirm(t('还有 ' + missing + ' 张没生成，只导出已有的 ' + entries.length + ' 张？',
+    missing + ' document(s) not generated yet. Export the ' + entries.length + ' that exist?'))) return;
+  var lines = bundleIssueLines(entries);
+  if (lines.length && !confirm(t('导出前检查发现以下问题：\n\n', 'Issues found before export:\n\n')
+    + lines.join('\n') + t('\n\n仍要继续吗？', '\n\nContinue anyway?'))) return;
+  if (typeof doExportExcelBundle !== 'function') {
+    showToast(t('Excel 模块没加载', 'Excel module not loaded'), 'warn');
+    return;
+  }
+  doExportExcelBundle(entries, { orderNo: o.no }).then(function () {
+    showToast(t('整套 Excel 已导出', 'Bundle Excel exported'));
+  }).catch(function (err) {
+    alert(t('导出失败：', 'Export failed: ') + (err && err.message ? err.message : err));
+  });
+}
+
+function printOrderBundle(o) {
+  var entries = bundleExportEntries(o);
+  if (!entries.length) { showToast(t('还没有生成任何单据', 'No documents yet'), 'warn'); return; }
+  var missing = ORDER_DOC_TYPES.length - entries.length;
+  if (missing > 0 && !confirm(t('还有 ' + missing + ' 张没生成，只打印已有的 ' + entries.length + ' 张？',
+    missing + ' document(s) not generated yet. Print the ' + entries.length + ' that exist?'))) return;
+  var lines = bundleIssueLines(entries);
+  if (lines.length && !confirm(t('导出前检查发现以下问题：\n\n', 'Issues found before export:\n\n')
+    + lines.join('\n') + t('\n\n仍要继续吗？', '\n\nContinue anyway?'))) return;
+
+  // 必须在点击手势里同步开窗，否则会被弹窗拦截
+  var win = window.open('', '_blank', 'width=900,height=1000');
+  if (!win) { showToast(t('打印窗口被拦截，请允许弹窗后重试', 'Popup blocked — allow popups and retry'), 'warn'); return; }
+  try {
+    win.document.write('<p style="font:14px sans-serif;padding:24px;">' + t('正在生成整套单据…', 'Building document bundle…') + '</p>');
+  } catch (e) {}
+
+  // 逐张在隐藏 iframe 里加载单据页（同源），取它的预览 HTML；一张一张来，避免 8 个页面同时跑脚本
+  var frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:absolute;left:-9999px;top:0;width:1100px;height:800px;border:0;';
+  document.body.appendChild(frame);
+
+  var collected = [], failed = [], idx = 0;
+  function cleanup() { try { frame.parentNode.removeChild(frame); } catch (e) {} }
+  function finish() {
+    cleanup();
+    if (!collected.length) {
+      try { win.close(); } catch (e) {}
+      showToast(t('没有取到可打印的预览', 'No previews collected'), 'warn');
+      return;
+    }
+    if (failed.length) {
+      showToast(t('有 ' + failed.length + ' 张取数失败，已跳过', failed.length + ' document(s) failed and were skipped'), 'warn');
+    }
+    collected.forEach(function (c) {
+      try { addSnapshot(c.dt, getDocRef(c.dt, c.data), c.data); } catch (e) {}
+    });
+    try {
+      win.document.open();
+      win.document.write(buildBundlePrintDocument(collected, { orderNo: o.no }));
+      win.document.close();
+    } catch (e) {
+      showToast(t('打印窗口写入失败', 'Failed to write print window'), 'warn');
+    }
+  }
+  function next() {
+    if (idx >= entries.length) return finish();
+    var e = entries[idx++];
+    var done = false;
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      failed.push(e.dt);
+      next();
+    }, 8000);
+    frame.onload = function () {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      setTimeout(function () {
+        try {
+          var doc = frame.contentDocument;
+          var el = doc.getElementById('preview-content')
+            || doc.querySelector('#preview-container .invoice-preview, #preview-container .preview-content');
+          if (!el) { failed.push(e.dt); return next(); }
+          // 多张单据拼在一个文档里，重复 id 不合法；换成 data 属性，样式仍由 class 命中
+          collected.push({ dt: e.dt, data: e.data, html: el.outerHTML.replace(/\sid="preview-content"/, ' data-preview="1"') });
+          next();
+        } catch (err) {
+          failed.push(e.dt);
+          next();
+        }
+      }, 150);
+    };
+    frame.src = e.page;
+  }
+  // 先让 iframe 的 about:blank 加载完，再开始设 src，避免把 about:blank 当成第一张单据
+  setTimeout(next, 0);
 }
 
 function renderList() {
@@ -326,6 +498,19 @@ function bind() {
       var o = getOrder(bundleId);
       if (!o) return;
       startOrderDoc(o, dt, DOC_PAGE[dt]);
+    };
+  });
+
+  // 阶段 F：整套操作
+  document.querySelectorAll('[data-bundle-act]').forEach(function (btn) {
+    btn.onclick = function () {
+      var o = getOrder(bundleId);
+      if (!o) return;
+      var act = btn.getAttribute('data-bundle-act');
+      if (act === 'generate') doGenerateBundle(o, false);
+      else if (act === 'regenerate') doGenerateBundle(o, true);
+      else if (act === 'excel') exportOrderBundleExcel(o);
+      else if (act === 'pdf') printOrderBundle(o);
     };
   });
 

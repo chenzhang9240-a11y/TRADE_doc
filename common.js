@@ -1441,41 +1441,9 @@ function setPdfMode(mode) {
 }
 
 // 生成打印用 HTML（A4 边距、表头跨页重复、行不断页、页脚、用 <title> 决定 PDF 默认文件名）
-function buildPrintDocument(dt, data, contentHtml) {
-  var lang = (typeof previewLang !== 'undefined' && previewLang) ? previewLang : getLang();
-  var isZh = lang === 'zh';
-  var meta = (typeof DOC_META !== 'undefined' && DOC_META[dt]) ? DOC_META[dt] : null;
-  var prefix = (typeof PDF_PREFIX !== 'undefined' && PDF_PREFIX[dt]) || 'document';
-  var ref = '';
-  try { ref = getDocRef(dt, data) || ''; } catch (e) {}
-  var filename = prefix + (ref ? '_' + ref : '');
-  var baseHref = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-
-  var hint = isZh
-    ? '目标打印机请选「另存为 PDF」再保存，得到的就是矢量 PDF（文字可选中、可搜索）。'
-    : 'Pick "Save as PDF" as the destination, then save — you get a vector PDF with selectable, searchable text.';
-  var hintNote = isZh
-    ? '别用「Microsoft Print to PDF」这类系统虚拟打印机：它会把整页压成图形，文字不可搜索、页边距也可能丢失。页码需在打印对话框勾选「页眉和页脚」。'
-    : 'Avoid system virtual printers such as "Microsoft Print to PDF": they flatten the page into shapes (no selectable text) and may drop page margins. Enable "Headers and footers" for page numbers.';
-
-  // 自动打印开关：setPdfAutoprint(false) 后弹出的是可检查的预览窗口，用户自己 Ctrl+P
-  var autoPrint = true;
-  try { autoPrint = localStorage.getItem('pdf_autoprint') !== '0'; } catch (e) {}
-  if (!autoPrint) {
-    hintNote = isZh
-      ? '当前为「先预览后打印」模式：确认无误后按 Ctrl/Cmd + P 打印。'
-      : 'Preview mode: press Ctrl/Cmd + P to print when ready.';
-  }
-  var tailScript = autoPrint
-    ? '<script>window.addEventListener("load",function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},350);});'
-      + 'window.onafterprint=function(){try{window.close();}catch(e){}};<\/script>'
-    : '';
-
-  return '<!DOCTYPE html><html lang="' + (isZh ? 'zh-CN' : 'en') + '"><head><meta charset="UTF-8">'
-    + '<title>' + esc(filename) + '</title>'
-    + '<link rel="stylesheet" href="' + baseHref + 'common.css">'
-    + '<style>'
-    + 'html,body{background:#fff;color:#111;}'
+// 打印文档的样式：单张导出与整套打印共用同一份，避免两套 CSS 漂移
+function printDocStyles() {
+  return 'html,body{background:#fff;color:#111;}'
     + 'body{margin:0;font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",Arial,sans-serif;font-size:10.5pt;line-height:1.45;'
     + '-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
     + '.print-hint{position:sticky;top:0;z-index:99;background:#4a0e4e;color:#fff;font-size:12.5px;line-height:1.55;padding:10px 16px;}'
@@ -1506,17 +1474,109 @@ function buildPrintDocument(dt, data, contentHtml) {
     + '.doc-page-content{max-width:none;padding:0;margin:0;}'
     + '#panel-edit,#panel-history{display:none!important;}#panel-preview{display:block!important;}'
     + '.preview-content,.invoice-preview,#preview-content{padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;background:none!important;max-width:none!important;}'
+    // 整套打印：每张单据单独起一页（最后一张不要多出空白页）
+    + '.bundle-doc{page-break-after:always;break-after:page;}'
+    + '.bundle-doc:last-child{page-break-after:auto;break-after:auto;}'
     + '@media print{.print-hint{display:none!important;}body{font-size:9.5pt;}'
     // 打印时页脚固定到每页底部：Chrome 打印会逐页重复 fixed 元素，且不参与分页（不会产生"只有页脚的孤页"）
-    + '.doc-print-footer{position:fixed;left:0;right:0;bottom:0;margin:0;padding:2mm 13mm 6mm;background:#fff;}}'
-    + '</style></head><body>'
-    + '<div class="print-hint"><b>' + esc(hint) + '</b><span>' + esc(hintNote) + '</span></div>'
-    + '<div class="print-doc">' + contentHtml + '</div>'
-    + '<div class="doc-print-footer"><span>TRADE_doc · ' + (isZh ? '生成于 ' : 'generated ')
-    + esc(_pdfStamp()) + '</span><span>' + esc(filename) + '</span></div>'
+    + '.doc-print-footer{position:fixed;left:0;right:0;bottom:0;margin:0;padding:2mm 13mm 6mm;background:#fff;}}';
+}
+
+// 打印文档外壳：<head> / 提示条 / 页脚 / 自动打印脚本，单张与整套共用
+function printDocShell(opts) {
+  var isZh = !!opts.isZh;
+  var autoPrint = opts.autoPrint !== false;
+  var tailScript = autoPrint
+    ? '<script>window.addEventListener("load",function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},350);});'
+      + 'window.onafterprint=function(){try{window.close();}catch(e){}};<\/script>'
+    : '';
+  return '<!DOCTYPE html><html lang="' + (isZh ? 'zh-CN' : 'en') + '"><head><meta charset="UTF-8">'
+    + '<title>' + esc(opts.title) + '</title>'
+    + '<link rel="stylesheet" href="' + opts.baseHref + 'common.css">'
+    + '<style>' + printDocStyles() + '</style></head><body>'
+    + '<div class="print-hint"><b>' + esc(opts.hint) + '</b><span>' + esc(opts.hintNote) + '</span></div>'
+    + opts.body
+    + '<div class="doc-print-footer"><span>' + opts.footerLeft + '</span><span>' + esc(opts.footerRight) + '</span></div>'
     + tailScript
     + '</body></html>';
 }
+
+function buildPrintDocument(dt, data, contentHtml) {
+  var lang = (typeof previewLang !== 'undefined' && previewLang) ? previewLang : getLang();
+  var isZh = lang === 'zh';
+  var meta = (typeof DOC_META !== 'undefined' && DOC_META[dt]) ? DOC_META[dt] : null;
+  var prefix = (typeof PDF_PREFIX !== 'undefined' && PDF_PREFIX[dt]) || 'document';
+  var ref = '';
+  try { ref = getDocRef(dt, data) || ''; } catch (e) {}
+  var filename = prefix + (ref ? '_' + ref : '');
+  var baseHref = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+
+  var hint = isZh
+    ? '目标打印机请选「另存为 PDF」再保存，得到的就是矢量 PDF（文字可选中、可搜索）。'
+    : 'Pick "Save as PDF" as the destination, then save — you get a vector PDF with selectable, searchable text.';
+  var hintNote = isZh
+    ? '别用「Microsoft Print to PDF」这类系统虚拟打印机：它会把整页压成图形，文字不可搜索、页边距也可能丢失。页码需在打印对话框勾选「页眉和页脚」。'
+    : 'Avoid system virtual printers such as "Microsoft Print to PDF": they flatten the page into shapes (no selectable text) and may drop page margins. Enable "Headers and footers" for page numbers.';
+
+  // 自动打印开关：setPdfAutoprint(false) 后弹出的是可检查的预览窗口，用户自己 Ctrl+P
+  var autoPrint = true;
+  try { autoPrint = localStorage.getItem('pdf_autoprint') !== '0'; } catch (e) {}
+  if (!autoPrint) {
+    hintNote = isZh
+      ? '当前为「先预览后打印」模式：确认无误后按 Ctrl/Cmd + P 打印。'
+      : 'Preview mode: press Ctrl/Cmd + P to print when ready.';
+  }
+
+  return printDocShell({
+    title: filename,
+    isZh: isZh,
+    autoPrint: autoPrint,
+    baseHref: baseHref,
+    hint: hint,
+    hintNote: hintNote,
+    body: '<div class="print-doc">' + contentHtml + '</div>',
+    footerLeft: 'TRADE_doc · ' + (isZh ? '生成于 ' : 'generated ') + esc(_pdfStamp()),
+    footerRight: filename
+  });
+}
+
+// 整套打印：entries = [{ dt, data, html }]，每张单据单独起一页，共用同一个打印窗口
+function buildBundlePrintDocument(entries, meta) {
+  var isZh = getLang() === 'zh';
+  var title = 'TRADE_doc_bundle' + (meta && meta.orderNo ? '_' + meta.orderNo : '');
+  var baseHref = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+  var autoPrint = true;
+  try { autoPrint = localStorage.getItem('pdf_autoprint') !== '0'; } catch (e) {}
+
+  var hint = isZh
+    ? '目标打印机请选「另存为 PDF」再保存，得到的就是矢量 PDF（文字可选中、可搜索）。'
+    : 'Pick "Save as PDF" as the destination, then save — you get a vector PDF with selectable, searchable text.';
+  var hintNote = isZh
+    ? '整套共 ' + (entries || []).length + ' 张单据，按顺序分页；别用「Microsoft Print to PDF」这类系统虚拟打印机。'
+    : (entries || []).length + ' documents, one after another; avoid system virtual printers such as "Microsoft Print to PDF".';
+  if (!autoPrint) {
+    hintNote = isZh
+      ? '当前为「先预览后打印」模式：确认无误后按 Ctrl/Cmd + P 打印。'
+      : 'Preview mode: press Ctrl/Cmd + P to print when ready.';
+  }
+
+  var body = '<div class="print-doc">' + (entries || []).map(function (e) {
+    return '<section class="bundle-doc">' + e.html + '</section>';
+  }).join('') + '</div>';
+
+  return printDocShell({
+    title: title,
+    isZh: isZh,
+    autoPrint: autoPrint,
+    baseHref: baseHref,
+    hint: hint,
+    hintNote: hintNote,
+    body: body,
+    footerLeft: 'TRADE_doc · ' + (isZh ? '单据包 · 生成于 ' : 'bundle · generated ') + esc(_pdfStamp()),
+    footerRight: title
+  });
+}
+
 
 // 想让「导出PDF」走「先预览再打印」而不是自动弹对话框时调用
 function setPdfAutoprint(on) {
