@@ -81,6 +81,7 @@ function render() {
   h += '<div class="nav-left"><a href="index.html" class="logo">TRADE_OS v2.0</a></div>';
   h += '<div class="nav-right">';
   h += '<a href="orders.html" class="nav-item">' + (isZh ? '\u8ba2\u5355' : 'Orders') + '</a>';
+  h += '<a href="storage.html" class="nav-item">' + (isZh ? '\u6570\u636e' : 'Data') + '</a>';
 h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
   h += '<a href="#" class="nav-item">' + t('sectionUtil') + '</a>';
   h += '<span class="nav-status">SYS OK</span></div></nav>';
@@ -95,6 +96,15 @@ h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
   h += '<div class="hero-right">';
   h += '<div class="quick-stat">' + (isZh ? '\u672c\u6708\u751f\u6210' : 'Monthly') + ' <span>' + stats.monthDocCount + '</span></div>';
   h += '<div class="quick-stat">' + (isZh ? '\u6a21\u677f' : 'Templates') + ' <span>' + stats.templateCount + '</span></div></div></div>';
+
+  // F2：容量接近上限时在首页给一条可见提醒（读不到报告就静默跳过）
+  var storageReport = (typeof getStorageReport === 'function') ? getStorageReport() : null;
+  if (storageReport && storageReport.percent >= 80) {
+    h += '<div style="margin:0 0 14px;padding:10px 14px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:8px;font-size:13px;">'
+      + (isZh ? '\u5b58\u50a8\u5df2\u7528 ' + Math.round(storageReport.percent) + '%，建议到「数据管理」清理历史快照或旧单据。'
+              : 'Storage is ' + Math.round(storageReport.percent) + '% full \u2014 clean up snapshots or old documents in Data Manager.')
+      + ' <a href="storage.html" style="color:#991b1b;text-decoration:underline;">' + (isZh ? '\u53bb\u6e05\u7406' : 'Open') + '</a></div>';
+  }
 
   // AI Bar
   h += '<div class="ai-bar" id="ai-bar">';
@@ -123,6 +133,7 @@ h += '<a href="#" class="nav-item">' + t('sectionDoc') + '</a>';
     + '<a class="quick-btn" href="bill-of-lading.html"><span class="qb-icon">\ud83d\udea2</span>' + (isZh ? '\u65b0\u5efa\u63d0\u5355' : 'New Bill of Lading') + '</a>'
     + '<a class="quick-btn" onclick="backupTRADE_docData()"><span class="qb-icon">\ud83d\udce4</span>' + (isZh ? '\u5bfc\u51fa\u6570\u636e' : 'Export Data') + '</a>'
     + '<a class="quick-btn" onclick="document.getElementById(' + "'restore-file'" + ').click()"><span class="qb-icon">\ud83d\udce5</span>' + t('btnRestore') + '</a>'
+    + '<a class="quick-btn" href="storage.html"><span class="qb-icon">\ud83d\uddc4\ufe0f</span>' + (isZh ? '\u6570\u636e\u7ba1\u7406' : 'Data Manager') + '</a>'
     + '<input type="file" id="restore-file" accept=".json,application/json" style="display:none">'
     + '</div></div></div>';
 

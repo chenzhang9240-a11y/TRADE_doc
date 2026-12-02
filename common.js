@@ -271,6 +271,14 @@ function loadSnapshots(dt) {
 function saveSnapshots(dt, snaps) {
   try { localStorage.setItem(userKey('doc_snapshots_' + dt), JSON.stringify(snaps.slice(0, 50))); } catch(e) {
     console.warn('[TRADE_doc] Failed to save snapshots for', dt, e.message);
+    if (isQuotaError(e)) {
+      window.__storageFull = true;
+      try {
+        showToast(getLang() === 'zh'
+          ? '存储空间已满，历史快照没保存成功；请到「数据管理」清理'
+          : 'Storage full — snapshot not saved. Clean up in Data Manager.', 'warn');
+      } catch (_) {}
+    }
   }
 }
 function addSnapshot(dt, ref, data) {
@@ -278,6 +286,8 @@ function addSnapshot(dt, ref, data) {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2,7),
     docType: dt, label: ref || 'draft', ref: ref || '',
     exportedAt: new Date().toISOString(),
+    // 首页「本月导出」按这个字段统计：以前只写 exportedAt，统计读 _createdAt，永远是 0
+    _createdAt: Date.now(),
     data: JSON.parse(JSON.stringify(data))
   };
   const existing = loadSnapshots(dt);
@@ -292,6 +302,287 @@ function deleteSnapshot(dt, id) {
 function clearAllSnapshots(dt) {
   saveSnapshots(dt, []);
 }
+
+// ===== F2：数据管理（2026-12）=====
+// localStorage 没有索引，只能按 key 前缀归类。口径与首页统计保持一致：
+//   <uid>_doc_data_<dt>       当前单据（每类一份，覆盖式保存）
+//   <uid>_doc_meta_<dt>       保存元信息（version / savedAt / bytes / hash）
+//   <uid>_doc_snapshots_<dt>  历史快照（导出时写入，最多 50 条）
+//   <uid>_orders_v1           订单主数据
+//   <uid>_<dt>_templates_v1   模板
+//   <uid>_*_prefill_*         一次性预填（导航后应被消费，失败会残留）
+//   <uid>_fx_rates_*          汇率缓存
+//   其余                      设置（语言 / 主题 / PDF 模式 / AI 配置）
+//
+// 字节口径：按 UTF-16 计 2 * (key.length + value.length)。浏览器常见上限约 5MB，
+// 这里只做“估算”，真实配额以写入失败为准（见 isQuotaError / saveDocData）。
+var STORAGE_ASSUMED_QUOTA_BYTES = 5 * 1024 * 1024;
+
+var STORAGE_CATEGORY_ORDER = ['documents', 'snapshots', 'meta', 'orders', 'templates', 'fx', 'prefills', 'settings', 'other'];
+
+var STORAGE_CATEGORY_LABELS = {
+  documents: { zh: '单据数据', en: 'Documents' },
+  snapshots: { zh: '历史快照', en: 'Snapshots' },
+  meta: { zh: '单据元信息', en: 'Doc metadata' },
+  orders: { zh: '订单', en: 'Orders' },
+  templates: { zh: '模板', en: 'Templates' },
+  fx: { zh: '汇率缓存', en: 'FX cache' },
+  prefills: { zh: '一次性预填', en: 'One-time prefills' },
+  settings: { zh: '设置', en: 'Settings' },
+  other: { zh: '其他 / 其他用户', en: 'Other / other users' }
+};
+
+function storageCategoryOf(key) {
+  var uid = getUserId();
+  if (key === 'invoice_gen_user_id' || key === 'app_lang' || key === 'app_geo_lang' ||
+      key === 'app_theme' || key === 'pdf_mode' || key === 'pdf_autoprint' || key === 'ai_config') {
+    return 'settings';
+  }
+  if (key.indexOf(uid + '_doc_data_') === 0) return 'documents';
+  if (key.indexOf(uid + '_doc_snapshots_') === 0) return 'snapshots';
+  if (key.indexOf(uid + '_doc_meta_') === 0) return 'meta';
+  if (key === uid + '_orders_v1') return 'orders';
+  if (key.indexOf(uid + '_') === 0 && /_templates_v1$/.test(key)) return 'templates';
+  if (key.indexOf(uid + '_order_prefill_') === 0 ||
+      key.indexOf(uid + '_src_prefill_') === 0 ||
+      key.indexOf(uid + '_ai_prefill_') === 0) return 'prefills';
+  if (key.indexOf(uid + '_fx_rates_') === 0) return 'fx';
+  return 'other';
+}
+
+function getStorageBytes(key, value) {
+  return 2 * ((key ? key.length : 0) + (value ? value.length : 0));
+}
+
+function formatBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function isQuotaError(err) {
+  if (!err) return false;
+  return err.name === 'QuotaExceededError' ||
+    err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    err.code === 22 || err.code === 1014;
+}
+
+// 汇总报告：分类占用 + 19 类单据明细 + 一次性预填 / 未知 key。
+// 快照只算条数与字节，不把 data 全量带出（查看时再按需 loadSnapshots）。
+function getStorageReport() {
+  var uid = getUserId();
+  var categories = {};
+  STORAGE_CATEGORY_ORDER.forEach(function (k) { categories[k] = { key: k, count: 0, bytes: 0 }; });
+  var totalBytes = 0;
+  var docs = {};
+  var prefillKeys = [];
+  var otherKeys = [];
+  var docCount = 0, snapshotCount = 0, orderCount = 0, templateCount = 0;
+
+  function ensureDoc(dt) {
+    if (!docs[dt]) {
+      docs[dt] = {
+        dt: dt, dataBytes: 0, metaBytes: 0, snapshotBytes: 0,
+        snapshotCount: 0, savedAt: 0, ref: '', summary: '', meta: null, lastSnapshotAt: 0
+      };
+    }
+    return docs[dt];
+  }
+
+  for (var i = 0; i < localStorage.length; i++) {
+    var key = localStorage.key(i);
+    var val = localStorage.getItem(key) || '';
+    var bytes = getStorageBytes(key, val);
+    totalBytes += bytes;
+    var cat = storageCategoryOf(key);
+    categories[cat].count++;
+    categories[cat].bytes += bytes;
+
+    if (cat === 'documents') {
+      docCount++;
+      var dt = key.slice((uid + '_doc_data_').length);
+      var d = ensureDoc(dt);
+      d.dataBytes = bytes;
+      try {
+        var parsed = JSON.parse(val);
+        d.savedAt = parsed._updatedAt || 0;
+        d.ref = getDocRef(dt, parsed) || '';
+        d.summary = getDocSummary(dt, parsed) || '';
+      } catch (e) {}
+    } else if (cat === 'meta') {
+      var dt2 = key.slice((uid + '_doc_meta_').length);
+      var dm = ensureDoc(dt2);
+      dm.metaBytes = bytes;
+      try { dm.meta = JSON.parse(val); } catch (e) {}
+      if (dm.meta && dm.meta.savedAt && dm.meta.savedAt > dm.savedAt) dm.savedAt = dm.meta.savedAt;
+    } else if (cat === 'snapshots') {
+      var dt3 = key.slice((uid + '_doc_snapshots_').length);
+      var ds = ensureDoc(dt3);
+      ds.snapshotBytes = bytes;
+      try {
+        var arr = JSON.parse(val);
+        if (Array.isArray(arr)) {
+          ds.snapshotCount = arr.length;
+          snapshotCount += arr.length;
+          if (arr.length) {
+            ds.lastSnapshotAt = Date.parse(arr[0].exportedAt) || 0;
+            if (!ds.ref && arr[0].ref) ds.ref = arr[0].ref;
+          }
+        }
+      } catch (e) {}
+    } else if (cat === 'orders') {
+      try { var od = JSON.parse(val); orderCount = (od && od.orders && od.orders.length) || 0; } catch (e) {}
+    } else if (cat === 'templates') {
+      try {
+        var td = JSON.parse(val);
+        ((td && td.templates) || []).forEach(function (t) { if (t && !t.builtIn) templateCount++; });
+      } catch (e) {}
+    } else if (cat === 'prefills') {
+      prefillKeys.push({ key: key, bytes: bytes });
+    } else if (cat === 'other') {
+      otherKeys.push({ key: key, bytes: bytes });
+    }
+  }
+
+  // 每类单据都列出（未保存的也给一行），有数据的排前面、按最后保存倒序
+  var list = Object.keys(DOC_META).map(function (dt) {
+    var d = ensureDoc(dt);
+    d.titleZh = DOC_META[dt].titleZh;
+    d.title = DOC_META[dt].title;
+    d.page = DOC_META[dt].page;
+    return d;
+  });
+  list.sort(function (a, b) {
+    var ah = a.dataBytes > 0 ? 1 : 0, bh = b.dataBytes > 0 ? 1 : 0;
+    if (ah !== bh) return bh - ah;
+    return (b.savedAt || 0) - (a.savedAt || 0);
+  });
+
+  var quotaBytes = STORAGE_ASSUMED_QUOTA_BYTES;
+  return {
+    totalBytes: totalBytes,
+    quotaBytes: quotaBytes,
+    percent: quotaBytes ? Math.min(100, totalBytes / quotaBytes * 100) : 0,
+    categories: categories,
+    docs: list,
+    docCount: docCount,
+    snapshotCount: snapshotCount,
+    orderCount: orderCount,
+    templateCount: templateCount,
+    prefillKeys: prefillKeys,
+    prefillBytes: prefillKeys.reduce(function (s, x) { return s + x.bytes; }, 0),
+    otherKeys: otherKeys,
+    otherBytes: otherKeys.reduce(function (s, x) { return s + x.bytes; }, 0)
+  };
+}
+
+// 删除一类单据的存储：data + meta 必须成组删；历史默认保留，只有显式 includeHistory 才删
+function deleteDocStorage(dt, opts) {
+  opts = opts || {};
+  var keys = [userKey('doc_data_' + dt), userKey('doc_meta_' + dt)];
+  if (opts.includeHistory) keys.push(userKey('doc_snapshots_' + dt));
+  var removed = 0;
+  keys.forEach(function (key) {
+    try {
+      var val = localStorage.getItem(key);
+      if (val === null) return;
+      removed += getStorageBytes(key, val);
+      localStorage.removeItem(key);
+    } catch (e) {}
+  });
+  return removed;
+}
+
+// 把历史快照恢复成当前单据：只覆盖 doc_data（saveDocData 会更新 meta），快照本身保留
+function restoreSnapshotToDoc(dt, id) {
+  var snaps = loadSnapshots(dt);
+  var snap = snaps.find(function (s) { return s.id === id; });
+  if (!snap || !snap.data) return { ok: false };
+  try {
+    var next = JSON.parse(JSON.stringify(snap.data));
+    saveDocData(dt, next);
+    return { ok: true, ref: getDocRef(dt, next) || snap.ref || '' };
+  } catch (e) {
+    return { ok: false, error: e && e.message };
+  }
+}
+
+// 删除当前用户全部历史快照（整条 key 删掉，不留空数组）；当前单据不受影响
+function deleteAllSnapshotStorage() {
+  var uid = getUserId();
+  var keys = [];
+  for (var i = 0; i < localStorage.length; i++) {
+    var key = localStorage.key(i);
+    if (key.indexOf(uid + '_doc_snapshots_') === 0) keys.push(key);
+  }
+  var bytes = 0, count = 0;
+  keys.forEach(function (key) {
+    try {
+      var val = localStorage.getItem(key);
+      bytes += getStorageBytes(key, val);
+      try { var arr = JSON.parse(val); if (Array.isArray(arr)) count += arr.length; } catch (e) {}
+      localStorage.removeItem(key);
+    } catch (e) {}
+  });
+  return { count: count, bytes: bytes };
+}
+
+// 一次性预填：正常导航后会被消费，用户取消/刷新会残留
+function purgePrefillStorage() {
+  var uid = getUserId();
+  var prefixes = [uid + '_order_prefill_', uid + '_src_prefill_', uid + '_ai_prefill_'];
+  var keys = [];
+  for (var i = 0; i < localStorage.length; i++) {
+    var key = localStorage.key(i);
+    if (prefixes.some(function (p) { return key.indexOf(p) === 0; })) keys.push(key);
+  }
+  var removed = 0;
+  keys.forEach(function (key) {
+    try {
+      var val = localStorage.getItem(key);
+      removed += getStorageBytes(key, val);
+      localStorage.removeItem(key);
+    } catch (e) {}
+  });
+  return { count: keys.length, bytes: removed };
+}
+
+// 删除当前用户的全部单据（data + meta；可选连历史一起删）；订单 / 模板 / 设置一律不动
+function deleteAllDocStorage(opts) {
+  opts = opts || {};
+  var uid = getUserId();
+  var dts = {};
+  for (var i = 0; i < localStorage.length; i++) {
+    var key = localStorage.key(i);
+    if (key.indexOf(uid + '_doc_data_') === 0) dts[key.slice((uid + '_doc_data_').length)] = true;
+    if (opts.includeHistory && key.indexOf(uid + '_doc_snapshots_') === 0) {
+      dts[key.slice((uid + '_doc_snapshots_').length)] = true;
+    }
+  }
+  var removed = 0, count = 0;
+  Object.keys(dts).forEach(function (dt) {
+    var b = deleteDocStorage(dt, { includeHistory: !!opts.includeHistory });
+    if (b > 0) { removed += b; count++; }
+  });
+  return { count: count, bytes: removed };
+}
+
+function exportJsonFile(filename, obj) {
+  var safe = String(filename || 'TRADE_doc_export.json').replace(/[\\/:*?"<>|\s]+/g, '_');
+  if (!/\.json$/i.test(safe)) safe += '.json';
+  var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = safe;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  return safe;
+}
+
 
 // ===== Language & Theme =====
 function getLang() {
@@ -1800,6 +2091,14 @@ function saveDocData(dt, data) {
     localStorage.setItem(userKey('doc_data_' + dt), json);
   } catch (e) {
     console.warn('[TRADE_doc] Failed to save data for', dt, e.message);
+    if (isQuotaError(e)) {
+      window.__storageFull = true;
+      try {
+        showToast(getLang() === 'zh'
+          ? '存储空间已满，这张单据没保存成功；请到「数据管理」清理旧单据或历史'
+          : 'Storage full — this document was not saved. Clean up in Data Manager.', 'warn');
+      } catch (_) {}
+    }
     return;
   }
   writeDocMeta(dt, json);
@@ -2833,7 +3132,14 @@ function getDashboardStats() {
       try { var d = JSON.parse(localStorage.getItem(key)); if (d._updatedAt && d._updatedAt >= monthStart) monthDocCount++; } catch(e) {}
     }
     if (key.indexOf(uid + '_doc_snapshots_') === 0) {
-      try { var snaps = JSON.parse(localStorage.getItem(key)); if (Array.isArray(snaps)) snaps.forEach(function(s) { if (s._createdAt && s._createdAt >= monthStart) monthExportCount++; }); } catch(e) {}
+      try {
+        var snaps = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(snaps)) snaps.forEach(function(s) {
+          // exportedAt 是 ISO 字符串；_createdAt 是毫秒。两个都认，旧的快照也能算进来
+          var t = s._createdAt || Date.parse(s.exportedAt) || 0;
+          if (t >= monthStart) monthExportCount++;
+        });
+      } catch(e) {}
     }
     if (key.indexOf('_templates_v1') !== -1) {
       // 只数用户自定义的模板：以前是数 key 的个数，于是 6 个页面各一条内置模板

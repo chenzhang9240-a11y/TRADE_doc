@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据管理 · TRADE_doc</title>
+<meta name="description" content="查看、导出、删除浏览器里保存的单据与历史快照，并查看本地存储占用。">
+<link rel="stylesheet" href="common.css">
+<style>
+  .st-wrap { max-width: 1120px; margin: 0 auto; padding: 22px 16px 40px; }
+  .st-head { margin-bottom: 14px; }
+  .st-head h1 { margin: 0 0 6px; font-size: 24px; }
+  .st-muted { color: var(--text-muted); font-size: 12.5px; }
+  .st-card { margin-bottom: 16px; }
+  .st-overview { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .st-total { font-size: 30px; font-weight: 700; line-height: 1.15; }
+  .st-bar { height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin: 10px 0 4px; }
+  .st-bar-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #6366f1); }
+  .st-bar-fill.danger { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+  .st-warn { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; color: #991b1b; font-size: 13px; border: 1px solid #fecaca; }
+  .st-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 14px 0; }
+  .st-stat { border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 12px; }
+  .st-stat b { display: block; font-size: 19px; }
+  .st-cats { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .st-cats th, .st-cats td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--card-border); }
+  .st-cats td.num { text-align: right; white-space: nowrap; }
+  .st-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .st-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .st-table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 13px; }
+  .st-table th, .st-table td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--card-border); vertical-align: top; }
+  .st-table th { font-size: 12px; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+  .st-table tr.st-row-empty td { color: var(--text-muted); }
+  .st-row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .st-link { background: none; border: 0; padding: 0; color: var(--primary, #7e22ce); cursor: pointer; font-size: 13px; text-decoration: underline; }
+  .st-snap-row > td { background: #f8fafc; }
+  .st-snap-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-weight: 600; }
+  .st-snap-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 12.5px; }
+  .st-snap-table th, .st-snap-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
+  .st-snap-table td.acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .st-empty { padding: 18px; text-align: center; color: var(--text-muted); font-size: 13.5px; }
+  .st-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .st-modal { background: #fff; border-radius: 12px; max-width: 640px; width: 100%; max-height: 82vh; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(15, 23, 42, .3); }
+  .st-modal-head { padding: 14px 16px; font-weight: 700; border-bottom: 1px solid var(--card-border); }
+  .st-modal-body { padding: 14px 16px; overflow: auto; font-size: 13.5px; }
+  .st-modal-actions { padding: 12px 16px; border-top: 1px solid var(--card-border); display: flex; justify-content: flex-end; gap: 8px; }
+  .st-radio { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; font-size: 13px; }
+  .st-json { margin: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  .st-tip { margin-top: 10px; font-size: 12.5px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div id="storage-app"></div>
+<input type="file" id="storage-restore-file" accept=".json,application/json" style="display:none">
+<script src="common.js"></script>
+<script src="storage.js"></script>
+</body>
+</html>
