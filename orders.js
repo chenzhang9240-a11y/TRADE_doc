@@ -521,3 +521,105 @@ function orderHasContent(o) {
     return false;
   });
 }
+
+// ===== F1：整套单据（阶段 F · 2026-12）=====
+// 一次把 8 张单据生成出来：一级从订单取数，二级从**本次生成的**商业发票 + 装箱单取数。
+//
+// 两条安全规则（写进 CLAUDE.md 硬约束 18）：
+//   1) 默认**不覆盖**已有单据 —— 生成 = 快照，覆盖是破坏性操作，必须由人显式选「重新生成（覆盖）」；
+//   2) 二级单据必须在 CI/PL 落盘之后再生，否则读到的是上一次的底稿（或根本读不到）。
+function bundleDocEntries(order) {
+  return ORDER_DOC_TYPES.map(function (d) {
+    var data = (typeof loadDocData === 'function') ? loadDocData(d.dt) : null;
+    return {
+      dt: d.dt, page: d.page, labelZh: d.labelZh, labelEn: d.labelEn,
+      level: d.level, exists: !!data, data: data
+    };
+  });
+}
+
+// 把预填包合并进该单据的默认结构：明细按单据自己的列重建行，再交给 autoCalcItem
+function mergePrefillIntoDoc(dt, prefill, meta) {
+  var doc = getDefaultDoc(dt);
+  var fields = (prefill && prefill.fields) || {};
+  for (var k in fields) doc[k] = fields[k];
+
+  var items = (prefill && prefill.items) || [];
+  if (items.length) {
+    var base = (doc.items && doc.items.length) ? doc.items[0] : {};
+    doc.items = items.map(function (it) {
+      var row = {};
+      for (var bk in base) row[bk] = '';
+      for (var ik in it) row[ik] = it[ik];
+      return row;
+    });
+    if (typeof autoCalcItem === 'function') doc.items.forEach(function (it) { autoCalcItem(dt, it); });
+  }
+
+  for (var mk in (meta || {})) doc[mk] = meta[mk];
+  return doc;
+}
+
+// 单据编号兜底：订单里没有单独的发票号字段，而 PL/CPL 的 invoiceNo 本来就映射 order.no。
+// 批量生成时，一级单据的发票号/形式发票号为空就用订单号补上 —— 否则整套里发票、原产地证、
+// 保险单、报关单的号码全空，导出体检会一路报「发票号码为空」，等于没生成。
+function applyNumberFallback(doc, order) {
+  if (!order || !order.no) return;
+  if ('invoiceNo' in doc && !doc.invoiceNo) doc.invoiceNo = order.no;
+  if ('proformaInvoiceNo' in doc && !doc.proformaInvoiceNo) doc.proformaInvoiceNo = order.no;
+}
+
+function generateOrderBundle(order, opts) {
+  opts = opts || {};
+  var overwrite = !!opts.overwrite;
+  var result = { generated: [], skipped: [], failed: [], docs: {} };
+  var entries = bundleDocEntries(order);
+
+  function saveOne(dt, prefill, meta, prepare) {
+    try {
+      var doc = mergePrefillIntoDoc(dt, prefill, meta);
+      if (typeof prepare === 'function') prepare(doc);
+      saveDocData(dt, doc);
+      var check = loadDocData(dt);          // 写后复核：配额满时 saveDocData 只 warn 不抛
+      if (!check) { result.failed.push({ dt: dt, reason: 'save-failed' }); return false; }
+      result.generated.push(dt);
+      result.docs[dt] = check;
+      return true;
+    } catch (e) {
+      result.failed.push({ dt: dt, reason: (e && e.message) || 'error' });
+      return false;
+    }
+  }
+
+  // 一级：订单直接开
+  entries.filter(function (e) { return e.level === 1; }).forEach(function (e) {
+    if (e.exists && !overwrite) { result.skipped.push(e.dt); return; }
+    var prefill = buildOrderPrefill(order, e.dt);
+    if (!prefill) { result.failed.push({ dt: e.dt, reason: 'no-mapping' }); return; }
+    saveOne(e.dt, prefill, {
+      _orderId: order.id, _orderNo: order.no || '', _orderAt: Date.now()
+    }, function (doc) { applyNumberFallback(doc, order); });
+  });
+
+  // 二级：从「当前商业发票 + 装箱单」派生（此时读到的是刚写入的那两份）
+  entries.filter(function (e) { return e.level === 2; }).forEach(function (e) {
+    if (e.exists && !overwrite) { result.skipped.push(e.dt); return; }
+    var built = buildDocPrefillFromSources(e.dt);
+    if (!built) { result.failed.push({ dt: e.dt, reason: 'no-mapping' }); return; }
+    if (built.missing && built.missing.length) {
+      result.failed.push({ dt: e.dt, reason: 'missing-parents' });
+      return;
+    }
+    var refs = {};
+    (built.sources || []).forEach(function (p) {
+      var pd = loadDocData(p);
+      refs[p] = (pd && typeof getDocRef === 'function') ? getDocRef(p, pd) : '';
+    });
+    saveOne(e.dt, built, {
+      _srcDocs: built.sources || [], _srcRefs: refs, _srcAt: Date.now()
+    });
+  });
+
+  return result;
+}
+
