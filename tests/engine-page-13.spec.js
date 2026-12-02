@@ -1,10 +1,11 @@
-// 统一引擎试点第十三页：提单
+// 统一引擎 · 提单
 //
 // 提单是唯一有两张重复表的单据：货品明细 + 集装箱信息（独立集合、独立 setter）。
-// 这条测试同时验证：第二张表的列/行/setter、斜体占位符、合计、以及导出模板不变。
+// E3 起旧 renderForm 已删除，结构由 tests/_fixtures/engine-structure.json 锁定。
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { extract, loadFixture } = require('./_engine-structure');
 
 const GOLDEN = path.join(__dirname, '_fixtures', 'bl-preview.html');
 
@@ -15,56 +16,20 @@ async function load(page, url) {
   await page.waitForTimeout(700);
 }
 
-async function structure(page, url) {
-  await load(page, url);
-  return page.evaluate(() => {
-    const f = document.getElementById('form-container');
-    const fields = [...f.querySelectorAll('input,select,textarea')].filter((e) => e.type !== 'file');
-    const tables = [...f.querySelectorAll('.items-table')].map((t) => ({
-      cols: [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim()),
-      rows: t.querySelectorAll('tbody tr').length
-    }));
-    return {
-      fieldCount: fields.length,
-      onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
-      setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
-        .filter(Boolean).map((m) => m[1]))].sort(),
-        fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
-      sections: [...f.querySelectorAll('.section-card h3')].map((x) => x.textContent.trim()),
-      tables,
-      totals: [...f.querySelectorAll('.totals-summary')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
-      italic: [...f.querySelectorAll('[style*="italic"]')].length,
-      placeholders: [...f.querySelectorAll('[placeholder]')].map((x) => x.getAttribute('placeholder')).filter(Boolean)
-    };
-  });
-}
-
 test.describe('统一引擎 · 提单表单', () => {
-  test('默认（引擎）与旧实现（?legacy=1）结构等价（含两张表）', async ({ page }) => {
-    const a = await structure(page, '/bill-of-lading.html');
-    const b = await structure(page, '/bill-of-lading.html?legacy=1');
-
-    expect(b.fieldCount).toBe(a.fieldCount);
-    expect(b.onchangeCount).toBe(a.onchangeCount);
-    expect(b.setters, '三种 setter 都要在：_blSet / _blItem / _blContainerItem').toEqual(a.setters);
-    expect(b.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(a.fieldNames);
-    expect(b.setters).toContain('_blContainerItem');
-    expect(b.sections).toEqual(a.sections);
-    expect(b.tables, '货品明细 + 集装箱信息两张表').toEqual(a.tables);
-    expect(b.tables.length).toBe(2);
-    expect(b.totals).toBe(a.totals);
-    expect(b.italic, '大写件数那栏是斜体').toBe(a.italic);
-    expect(b.placeholders).toEqual(a.placeholders);
+  test('表单结构与基线一致（含两张表）', async ({ page }) => {
+    const s = await extract(page, '/bill-of-lading.html');
+    expect(s, '结构变了就要重新生成基线并 review diff').toEqual(loadFixture().bill_of_lading);
+    expect(s.setters, '三种 setter 都要在：_blSet / _blItem / _blContainerItem').toContain('_blContainerItem');
+    expect(s.tables.length, '货品明细 + 集装箱信息两张表').toBe(2);
   });
 
-  test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
+  test('导出模板不许变：预览与金标准逐字符相等', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN, 'utf8').replace(/\r\n/g, '\n');
-    for (const url of ['/bill-of-lading.html', '/bill-of-lading.html?legacy=1']) {
-      await load(page, url);
-      await page.click('#tab-preview');
-      await page.waitForTimeout(400);
-      expect(await page.evaluate(() => document.getElementById('preview-content').outerHTML), url).toBe(golden);
-    }
+    await load(page, '/bill-of-lading.html');
+    await page.click('#tab-preview');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => document.getElementById('preview-content').outerHTML), '预览必须与金标准一致').toBe(golden);
   });
 
   test('默认（引擎）下改集装箱号，存的是 containers 而不是 items', async ({ page }) => {

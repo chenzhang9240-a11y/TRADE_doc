@@ -1,47 +1,21 @@
-// 统一引擎第十四页：发货人委托书（阶段 E · 2026-12 转正）
+// 统一引擎 · 发货人委托书（海运 / 空运双模式）
 //
 // 这一页是引擎的第一张「带模式 Tab」的单据：海运 / 空运两套字段、两套明细表、
 // 两套汇总口径。schema 用 `modes` 描述，字段级 onchange 解决两个模式 setter 不同的问题，
 // `items.rowsPath` 把表绑到 data.sea.items / data.air.items。
+// E3 起旧实现已删除，两种模式的结构由 tests/_fixtures/engine-structure.json 锁定。
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { extract, loadFixture } = require('./_engine-structure');
 
 const GOLDEN = path.join(__dirname, '_fixtures', 'sli-preview.html');
-const DATA_KEY = "'doc_data_shipper_letter_instruction'";
 
 async function load(page, url) {
   await page.goto(url);
   await page.waitForTimeout(400);
   await page.click('#btn-load-sample');
   await page.waitForTimeout(700);
-}
-
-async function structure(page, url, mode) {
-  await load(page, url);
-  if (mode === 'air') {
-    await page.locator('.sli-tab-btn').nth(1).click();
-    await page.waitForTimeout(400);
-  }
-  return page.evaluate(() => {
-    const f = document.getElementById('form-container');
-    const fields = [...f.querySelectorAll('input,select,textarea')].filter((e) => e.type !== 'file');
-    return {
-      fieldCount: fields.length,
-      onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
-      setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
-        .filter(Boolean).map((m) => m[1]))].sort(),
-      fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
-      labels: [...f.querySelectorAll('.form-label')].map((x) => x.textContent.trim()),
-      sections: [...f.querySelectorAll('.section-card > h3')].map((x) => x.textContent.trim().replace(/\s+/g, ' ')),
-      subSections: [...f.querySelectorAll('h4')].map((x) => x.textContent.trim().replace(/\s+/g, ' ')),
-      tables: [...f.querySelectorAll('.items-table')].map((t) => ({
-        cols: [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim()),
-        rows: t.querySelectorAll('tbody tr').length
-      })),
-      totals: [...f.querySelectorAll('.totals-summary')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ')
-    };
-  });
 }
 
 async function saved(page) {
@@ -56,45 +30,27 @@ async function fillByOnchange(page, part, value) {
 }
 
 test.describe('统一引擎 · 发货人委托书表单', () => {
-  test('海运：默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
-    const a = await structure(page, '/shipper-letter-instruction.html', 'sea');
-    const b = await structure(page, '/shipper-letter-instruction.html?legacy=1', 'sea');
-
-    expect(b.fieldCount, '字段数量').toBe(a.fieldCount);
-    expect(b.onchangeCount).toBe(a.onchangeCount);
-    expect(b.setters, '共享/海运/空运三套 setter 都要在').toEqual(a.setters);
-    expect(b.setters).toContain('_sliSetSea');
-    expect(b.setters).toContain('_sliSet');
-    expect(b.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(a.fieldNames);
-    expect(b.labels).toEqual(a.labels);
-    expect(b.sections).toEqual(a.sections);
-    expect(b.subSections, 'Tab 面板里的 h4 小节标题').toEqual(a.subSections);
-    expect(b.tables).toEqual(a.tables);
-    expect(b.totals).toBe(a.totals);
+  test('海运：结构与基线一致', async ({ page }) => {
+    const s = await extract(page, '/shipper-letter-instruction.html', 'sea');
+    expect(s, '结构变了就要重新生成基线并 review diff').toEqual(loadFixture().shipper_letter_instruction);
+    expect(s.setters, '共享/海运 setter 都要在').toContain('_sliSetSea');
+    expect(s.setters).toContain('_sliSet');
+    expect(s.h4All.length, 'Tab 面板里的 h4 小节标题').toBeGreaterThan(0);
   });
 
-  test('空运：默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
-    const a = await structure(page, '/shipper-letter-instruction.html', 'air');
-    const b = await structure(page, '/shipper-letter-instruction.html?legacy=1', 'air');
-
-    expect(b.fieldCount).toBe(a.fieldCount);
-    expect(b.setters).toEqual(a.setters);
-    expect(b.setters).toContain('_sliSetAir');
-    expect(b.fieldNames).toEqual(a.fieldNames);
-    expect(b.labels).toEqual(a.labels);
-    expect(b.subSections).toEqual(a.subSections);
-    expect(b.tables, '空运表比海运多长/宽/高三列').toEqual(a.tables);
-    expect(b.totals).toBe(a.totals);
+  test('空运：结构与基线一致', async ({ page }) => {
+    const s = await extract(page, '/shipper-letter-instruction.html', { mode: 'air' });
+    expect(s, '结构变了就要重新生成基线并 review diff').toEqual(loadFixture().shipper_letter_instruction_air);
+    expect(s.setters).toContain('_sliSetAir');
+    expect(s.tables.length, '空运表比海运多长/宽/高三列').toBeGreaterThan(0);
   });
 
-  test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
+  test('导出模板不许变：预览与金标准逐字符相等', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN, 'utf8').replace(/\r\n/g, '\n');
-    for (const url of ['/shipper-letter-instruction.html', '/shipper-letter-instruction.html?legacy=1']) {
-      await load(page, url);
-      await page.click('#tab-preview');
-      await page.waitForTimeout(500);
-      expect(await page.evaluate(() => document.getElementById('preview-content').outerHTML), url).toBe(golden);
-    }
+    await load(page, '/shipper-letter-instruction.html');
+    await page.click('#tab-preview');
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => document.getElementById('preview-content').outerHTML)).toBe(golden);
   });
 
   test('默认（引擎）下：字段能存、Tab 能切、明细能增删、合计跟着算', async ({ page }) => {

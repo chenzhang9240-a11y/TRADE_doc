@@ -1,11 +1,13 @@
-// 统一引擎试点第四、五…（本文件覆盖第 3 页形式发票 + 第 4 页详细装箱单）
+// 统一引擎 · 形式发票（PI）+ 详细装箱单（CPL）
 //
 // 两页各有"引擎必须能表达"的结构：
 //   PI  自定义 Logo 块 / 三块字段不受模板控制 / 明细金额只读 / 合计在卡片内
 //   CPL 整宽地址字段 / 两列运输区 / 15 列横向滚动 / 合计+备注+签署合成一块
+// E3 起旧 renderForm 已删除，结构由 tests/_fixtures/engine-structure.json 锁定。
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+const { extract, loadFixture } = require('./_engine-structure');
 
 const GOLDEN = {
   pi: path.join(__dirname, '_fixtures', 'pi-preview.html'),
@@ -19,56 +21,21 @@ async function load(page, url) {
   await page.waitForTimeout(600);
 }
 
-async function structure(page, url) {
-  await load(page, url);
-  return page.evaluate(() => {
-    const f = document.getElementById('form-container');
-    const fields = [...f.querySelectorAll('input,select,textarea')].filter((e) => e.type !== 'file');
-    const card = f.querySelector('.items-table-container');
-    return {
-      fieldCount: fields.length,
-      onchangeCount: fields.filter((e) => e.getAttribute('onchange')).length,
-      setters: [...new Set(fields.map((e) => (e.getAttribute('onchange') || '').match(/window\.(_\w+)/))
-        .filter(Boolean).map((m) => m[1]))].sort(),
-        fieldNames: fields.map((e) => ((e.getAttribute('onchange') || '').match(/'([^']+)'/) || [])[1]).filter(Boolean),
-      sections: [...f.querySelectorAll('.section-card h3')].map((x) => x.textContent.trim()),
-      cols: [...f.querySelectorAll('.items-table thead th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
-      rows: f.querySelectorAll('.items-table tbody tr').length,
-      totals: [...f.querySelectorAll('.totals-summary')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
-      readonly: f.querySelectorAll('input[readonly]').length,
-      fileInputs: f.querySelectorAll('input[type=file]').length,
-      fullWidth: f.querySelectorAll('.field-grid > div[style*="grid-column"]').length,
-      scrollX: card ? /overflow-x/.test(card.getAttribute('style') || '') : false
-    };
-  });
-}
-
 test.describe('统一引擎 · 形式发票表单', () => {
-  test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
-    const a = await structure(page, '/proforma-invoice.html');
-    const b = await structure(page, '/proforma-invoice.html?legacy=1');
-    expect(b.fieldCount).toBe(a.fieldCount);
-    expect(b.onchangeCount).toBe(a.onchangeCount);
-    expect(b.setters, 'setter 还是 _piSet / _piItem').toEqual(a.setters);
-    expect(b.fieldNames, '字段名必须一致（只比数量会漏掉串键）').toEqual(a.fieldNames);
-    expect(b.sections).toEqual(a.sections);
-    expect(b.cols).toEqual(a.cols);
-    expect(b.rows).toBe(a.rows);
-    expect(b.totals).toBe(a.totals);
-    expect(b.readonly, '金额列只读').toBe(a.readonly);
-    expect(b.readonly).toBeGreaterThan(0);
-    expect(b.fileInputs, 'Logo 上传按钮还在').toBe(a.fileInputs);
+  test('表单结构与基线一致', async ({ page }) => {
+    const s = await extract(page, '/proforma-invoice.html');
+    expect(s, '结构变了就要重新生成基线并 review diff').toEqual(loadFixture().proforma_invoice);
+    expect(s.readonly, '金额列只读').toBeGreaterThan(0);
+    expect(s.fileInputs, 'Logo 上传按钮还在').toBeGreaterThan(0);
   });
 
-  test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
+  test('导出模板不许变：预览与金标准逐字符相等', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN.pi, 'utf8').replace(/\r\n/g, '\n');
-    for (const url of ['/proforma-invoice.html', '/proforma-invoice.html?legacy=1']) {
-      await load(page, url);
-      await page.click('#tab-preview');
-      await page.waitForTimeout(400);
-      const html = await page.evaluate(() => document.getElementById('preview-content').outerHTML);
-      expect(html, url).toBe(golden);
-    }
+    await load(page, '/proforma-invoice.html');
+    await page.click('#tab-preview');
+    await page.waitForTimeout(400);
+    const html = await page.evaluate(() => document.getElementById('preview-content').outerHTML);
+    expect(html).toBe(golden);
   });
 
   test('默认（引擎）下改数量，金额与合计都跟着变', async ({ page }) => {
@@ -89,30 +56,21 @@ test.describe('统一引擎 · 形式发票表单', () => {
 });
 
 test.describe('统一引擎 · 详细装箱单表单', () => {
-  test('默认（引擎）与旧实现（?legacy=1）结构等价', async ({ page }) => {
-    const a = await structure(page, '/commercial-packing-list.html');
-    const b = await structure(page, '/commercial-packing-list.html?legacy=1');
-    expect(b.fieldCount).toBe(a.fieldCount);
-    expect(b.onchangeCount).toBe(a.onchangeCount);
-    expect(b.setters).toEqual(a.setters);
-    expect(b.sections, '含两列的运输详情').toEqual(a.sections);
-    expect(b.sections).toContain('运输详情');
-    expect(b.cols.length, '15 列明细').toBeGreaterThanOrEqual(15);
-    expect(b.rows).toBe(a.rows);
-    expect(b.totals).toBe(a.totals);
-    expect(b.fullWidth, '地址是整宽字段').toBe(a.fullWidth);
-    expect(b.scrollX, '明细要横向滚动').toBe(a.scrollX);
+  test('表单结构与基线一致', async ({ page }) => {
+    const s = await extract(page, '/commercial-packing-list.html');
+    expect(s, '结构变了就要重新生成基线并 review diff').toEqual(loadFixture().commercial_packing_list);
+    expect(s.sections, '含两列的运输详情').toContain('运输详情');
+    expect(s.cols.length, '15 列明细').toBeGreaterThanOrEqual(15);
+    expect(s.fullWidth, '地址是整宽字段').toBeGreaterThan(0);
   });
 
-  test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
+  test('导出模板不许变：预览与金标准逐字符相等', async ({ page }) => {
     const golden = fs.readFileSync(GOLDEN.cpl, 'utf8').replace(/\r\n/g, '\n');
-    for (const url of ['/commercial-packing-list.html', '/commercial-packing-list.html?legacy=1']) {
-      await load(page, url);
-      await page.click('#tab-preview');
-      await page.waitForTimeout(400);
-      const html = await page.evaluate(() => document.getElementById('preview-content').outerHTML);
-      expect(html, url).toBe(golden);
-    }
+    await load(page, '/commercial-packing-list.html');
+    await page.click('#tab-preview');
+    await page.waitForTimeout(400);
+    const html = await page.evaluate(() => document.getElementById('preview-content').outerHTML);
+    expect(html).toBe(golden);
   });
 
   test('默认（引擎）下改每箱数量，总数量与合计由 autoCalc 算出来', async ({ page }) => {
