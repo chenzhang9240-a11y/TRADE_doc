@@ -147,7 +147,8 @@ function bundleResultText(r) {
   var parts = [t('已生成 ', 'Generated ') + r.generated.length];
   if (r.skipped.length) parts.push(t('跳过 ', 'skipped ') + r.skipped.length + t('（已存在）', ' (existing)'));
   if (r.failed.length) {
-    parts.push(t('失败 ', 'failed ') + r.failed.map(function (f) { return labelOf(f.dt) + '（' + reasonOf(f.reason) + '）'; }).join('、'));
+    var sep = appLang === 'zh' ? '、' : ', ';
+    parts.push(t('失败 ', 'failed ') + r.failed.map(function (f) { return labelOf(f.dt) + '（' + reasonOf(f.reason) + '）'; }).join(sep));
   }
   return parts.join(' · ');
 }
