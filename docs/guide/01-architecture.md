@@ -248,8 +248,8 @@ function renderAll() {
 
 页面**不覆盖** `renderAll()`，只提供 `renderForm()` / `renderPreview()` / `renderHistory()` 三个函数（以及模板页面额外的 `renderTmplBar()` / `renderTmplModal()`）。
 
-> **2026-12 起：14 个单证页的 `renderForm()` 只做两件事**——① 绑定动作栏按钮，② 调 `DOC_ENGINE.renderForm(DT, ctx)` 把表单交给引擎（见 [02-features-core.md](02-features-core.md) 的「统一引擎」一节）。
-> 页面里那份旧的手写渲染代码仍保留，但只在 `?legacy=1` 时执行，属于退路；**新逻辑写进 `schema-*.js`，不要再往旧 `renderForm` 里加东西**（硬约束 17）。
+> **2026-12 E3 起：14 个单证页的 `renderForm()` 只做两件事**——① 绑定动作栏按钮，② 调 `DOC_ENGINE.renderForm(DT, ctx)` 把表单交给引擎（见 [02-features-core.md](02-features-core.md) 的「统一引擎」一节）。
+> 页面里旧的手写渲染代码**已删除**，没有 `?legacy=1` 回退；**改字段只改 `schema-*.js`**（硬约束 17），表单结构由 `tests/_fixtures/engine-structure.json` 锁定。
 > 预览 `renderPreview()` 尚未接入引擎，仍是每页手写版式。
 
 > **标签页统一走 `switchTab(tab)`**：`renderTabs()` 绑定的 onclick 调用 `switchTab()`，后者在切到 preview/history 时会强制 `renderPreview()` / `renderHistory()`。**不要**再写「只切 class」的独立处理器——2026-11 之前 `renderTabs` 自己复制了一份只切 class 的逻辑，导致点标签页看到旧预览、而导出抓的正是这份旧 DOM。
@@ -411,9 +411,10 @@ userKey('ai_prefill_' + DT)       // AI 预填数据，页面 init 一次性消�
 ## 表单渲染模式
 
 > **14 个单证页（商业发票、装箱单、形式发票、详细装箱单、报价单、销售合同、保险单、
-> 原产地证、报关单、受益人/熏蒸/检验证明、提单、发货人委托书）已改由 `doc-engine.js` 渲染**，
+> 原产地证、报关单、受益人/熏蒸/检验证明、提单、发货人委托书）的表单由 `doc-engine.js` 渲染**，
 > 字段在各自 `schema-*.js` 里声明（分区 / 字段 / 明细列 / 合计口径 / 第二张表 / 模式 Tab）。
-> 下面这段是**旧实现的写法**，仍作为 `?legacy=1` 的退路保留，可作为新增字段时的对照。
+> 旧的手写 `renderForm` 已在 E3 删除；下面几段 HTML 形态是**引擎生成的结果**，只作排错/对照用，
+> 新增字段请改 schema，不要照抄成页面代码。
 
 
 ### 普通字段
