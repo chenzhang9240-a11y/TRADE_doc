@@ -56,7 +56,7 @@ for (const doc of DOCS) {
     });
 
     test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
-      const golden = fs.readFileSync(path.join(__dirname, '_fixtures', doc.tag + '-preview.html'), 'utf8');
+      const golden = fs.readFileSync(path.join(__dirname, '_fixtures', doc.tag + '-preview.html'), 'utf8').replace(/\r\n/g, '\n');
       for (const url of ['/' + doc.file, '/' + doc.file + '?legacy=1']) {
         await load(page, url);
         await page.click('#tab-preview');

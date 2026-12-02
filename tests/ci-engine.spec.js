@@ -88,7 +88,7 @@ test.describe('统一引擎 · 商业发票表单', () => {
     await page.click('#tab-preview');
     await page.waitForTimeout(400);
     const html = await page.evaluate(() => document.getElementById('preview-content').outerHTML);
-    const golden = fs.readFileSync(GOLDEN, 'utf8');
+    const golden = fs.readFileSync(GOLDEN, 'utf8').replace(/\r\n/g, '\n');
     expect(html.length, '长度一致').toBe(golden.length);
     expect(html, '预览 HTML 必须与金标准完全一致（这是导出/PDF 的源）').toBe(golden);
   });
@@ -101,7 +101,7 @@ test.describe('统一引擎 · 商业发票表单', () => {
     await page.click('#tab-preview');
     await page.waitForTimeout(400);
     const html = await page.evaluate(() => document.getElementById('preview-content').outerHTML);
-    expect(html, '引擎只管表单，预览必须一字不差').toBe(fs.readFileSync(GOLDEN, 'utf8'));
+    expect(html, '引擎只管表单，预览必须一字不差').toBe(fs.readFileSync(GOLDEN, 'utf8').replace(/\r\n/g, '\n'));
   });
 
   test('模板配置弹窗在默认（引擎）下照常工作', async ({ page }) => {

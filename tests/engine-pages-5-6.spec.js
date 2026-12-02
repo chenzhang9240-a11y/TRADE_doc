@@ -59,7 +59,7 @@ test.describe('统一引擎 · 商业报价单表单', () => {
   });
 
   test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
-    const golden = fs.readFileSync(GOLDEN.cq, 'utf8');
+    const golden = fs.readFileSync(GOLDEN.cq, 'utf8').replace(/\r\n/g, '\n');
     for (const url of ['/commercial-quotation.html', '/commercial-quotation.html?legacy=1']) {
       await load(page, url);
       await page.click('#tab-preview');
@@ -101,7 +101,7 @@ test.describe('统一引擎 · 销售合同表单', () => {
   });
 
   test('导出模板不许变：预览与金标准逐字符相等（两种模式）', async ({ page }) => {
-    const golden = fs.readFileSync(GOLDEN.tc, 'utf8');
+    const golden = fs.readFileSync(GOLDEN.tc, 'utf8').replace(/\r\n/g, '\n');
     for (const url of ['/trade-contract.html', '/trade-contract.html?legacy=1']) {
       await load(page, url);
       await page.click('#tab-preview');
