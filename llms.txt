@@ -1,12 +1,12 @@
 # TRADE_doc
 
-> TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸易单证 + 4 个实用工具）外加 1 个订单管理页，中英双语，支持 PDF 与 Excel 导出。纯静态页面，无后端、无构建步骤，所有数据只保存在使用者自己的浏览器里。
+> TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸易单证 + 4 个实用工具）外加首页、订单管理页与数据管理页，中英双语，支持 PDF 与 Excel 导出。纯静态页面，无后端、无构建步骤，所有数据只保存在使用者自己的浏览器里。
 
 - **Repository**: https://github.com/chenzhang9240-a11y/TRADE_doc
 - **License**: MIT
 - **Price**: Free，无需注册
 - **Tech Stack**: 原生 HTML / CSS / JavaScript（无框架、无打包）；14 个单证页的表单由 `doc-engine.js` + 每页一份 `schema-*.js` 渲染；PDF 默认走浏览器打印（矢量、文字可搜索），`html2pdf.bundle.min.js` 仅用于「图片版 PDF」；Excel 用 `exceljs@4.4.0` 的本地副本（`exceljs.bundle.min.js`）优先，CDN 仅兜底
-- **Data Storage**: 浏览器 localStorage，不上传服务器；首页可一键导出 / 恢复 JSON 备份
+- **Data Storage**: 浏览器 localStorage，不上传服务器；首页可一键导出 / 恢复 JSON 备份；数据管理页可查看存储占用、删除单据 / 历史、恢复快照
 - **Languages**: 中文（zh）、English（en）
 - **Deployment**: 纯静态站点，把仓库根目录整体托管即可
 - **Site Status**: 旧域名 `tradekit.treedeep.cn` 已于 2026-07 下线，新域名待定。以下链接均为仓库内相对路径

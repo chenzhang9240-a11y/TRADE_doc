@@ -16,6 +16,7 @@
 - **PDF 导出** — 默认走浏览器打印（矢量、文字可搜索），预览页另有「图片版 PDF」（html2pdf.js）
 - **Excel 导出** — 19 个页面均可导出 .xlsx
 - **历史快照** — 每次点「导出PDF」生成一条本地快照，每个单证最多保留 50 条（「打印」不产生快照）
+- **数据管理** — 集中查看 19 类单据与历史快照、存储占用（按 5MB 估算，超 80% 警告），可删除当前数据/历史、恢复快照、单张导出、清理一次性预填
 - **首页工作台** — 本月统计、最近打开的文档、关键词指令栏（也支持「商业发票 PO-1 1000件 3.5美元」这类描述，本地解析、不联网）
 - **数据本地** — 不注册、不上传，全部存于浏览器 localStorage
 
@@ -35,6 +36,7 @@
 TRADE_doc/
 ├── index.html                     # 首页工作台（统计 + 指令栏 + 工具网格 + 最近文档）
 ├── orders.html                    # 订单管理（订单主数据 + 两级单据包 + 一键整套）
+├── storage.html                   # 数据管理（存储占用 / 单据 / 历史快照 / 删除恢复）
 │
 ├── commercial-invoice.html        # 商业发票      ★ 模板系统
 ├── trade-contract.html            # 外贸合同      ★ 模板系统（自定义实现）
@@ -70,7 +72,7 @@ TRADE_doc/
 │
 ├── llms.txt / llms-full.txt       # 供 LLM 抓取的项目说明
 ├── robots.txt
-├── tests/                         # Playwright 回归（208 例）+ _fixtures 预览金标准
+├── tests/                         # Playwright 回归（219 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml     # CI：语法检查 + 全量回归
 ├── docs/superpowers/              # 设计文档（specs）与实施计划、设计稿（plans）
 ├── docs/guide/                    # 架构 / 功能 / 导出 / 工程 / 决策 五章（CLAUDE.md 的详细版）
@@ -110,11 +112,13 @@ npx serve .
 
 所有数据只写入当前浏览器的 `localStorage`，键名带 `getUserId()` 前缀（形如 `user_xxx_doc_data_commercial_invoice`）。**清理浏览器数据会一并清除。**首页「快速操作 → 导出数据」可以把整个 `localStorage` 备份成 JSON（`backupTRADE_docData()`）；旁边的「恢复备份数据」可以选择备份文件整体还原（`restoreTRADE_docData()`，全量覆盖，覆盖前二次确认）。
 
+**数据管理页**（`storage.html`，首页快捷卡 / 导航「数据」）能看到每类单据的编号、最后保存时间、占用大小和历史快照，并按分类查看存储占用。删除规则：删当前单据只影响它的 `doc_data` + `doc_meta`，历史快照默认保留；只有选「数据 + 历史」才删快照。订单、模板、汇率缓存、设置永远不会被单据删除带走。恢复快照会覆盖当前数据但保留快照本身。
+
 订单主数据单独存放在 `orders_v1` 这个键里，和各单据的 `doc_data_<类型>` 互不干扰——删掉订单不会带走已生成的单据，反过来也一样。
 
 ## 测试
 
-回归网用 Playwright，共 **208 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
+回归网用 Playwright，共 **219 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
 
 ```bash
 npm install          # 首次
@@ -126,7 +130,7 @@ npm run test:export  # Excel / PDF 导出
 npm run test:report  # 打开上一次的 HTML 报告
 ```
 
-覆盖范围：19 个页面的加载与渲染、合计联动、导出管线、保存反馈、导出前体检、移动端布局、i18n、离线（断网导出 / 汇率缓存 / Service Worker）、模板 v2、无障碍、订单与单据预填、整套生成（一键 8 张 / 整套 Excel / 整套 PDF）、备份 / 恢复、AI 指令栏解析，以及 **19 页的字段契约基线**（`tests/_schema-baseline.json`：字段 key、明细列、下拉数量任何变化都会被拦下）。
+覆盖范围：19 个页面的加载与渲染、合计联动、导出管线、保存反馈、导出前体检、移动端布局、i18n、离线（断网导出 / 汇率缓存 / Service Worker）、模板 v2、无障碍、订单与单据预填、整套生成（一键 8 张 / 整套 Excel / 整套 PDF）、数据管理（存储占用 / 删除 / 恢复 / 单张导出）、备份 / 恢复、AI 指令栏解析，以及 **19 页的字段契约基线**（`tests/_schema-baseline.json`：字段 key、明细列、下拉数量任何变化都会被拦下）。
 
 统一引擎另有三重门禁（`tests/ci-engine.spec.js` 等 8 个 spec + `tests/_fixtures/engine-structure.json`）：
 

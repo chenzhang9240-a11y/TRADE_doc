@@ -18,7 +18,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 冒烟/回归 129 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 155 秒
+- **测试：** Playwright 回归 219 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 6 分钟
 
 ---
 
@@ -28,6 +28,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 TRADE_doc/
 ├── index.html                   10KB  # 首页工作台（统计 + AI 指令栏 + 工具网格 + 最近文档 + 备份/恢复）
 ├── orders.html                  15KB  # 订单管理（订单主数据 + 两级单据包 + 一键整套）
+├── storage.html                 7KB   # 数据管理（存储占用 / 单据 / 历史快照 / 删除恢复）
 │
 ├── commercial-invoice.html      55KB  # ★ 商业发票 — 模板系统参考实现（最完整）
 ├── trade-contract.html          50KB  # ★ 外贸合同 — 模板系统（自定义实现）
@@ -126,6 +127,13 @@ TRADE_doc/
 - 部分页面有数据迁移：`cost-estimation.html`（`migrateData`）、`shipper-letter-instruction.html`（`_sliMigrateData`）
 - 表单直接显示所有字段，无 `isFld()` 条件判断
 - `UTILITY_TOOLS` = `['invoice_number', 'shipping_mark', 'currency_converter', 'payment_calculator']`（定义在 common.js 第 16 行）
+
+### 非单据页面（3 个）
+| 页面 | 作用 |
+|------|------|
+| index.html | 首页工作台：统计、最近文档、AI 指令栏、工具网格、备份 / 恢复入口 |
+| orders.html | 订单主数据 + 两级单据包 + 一键整套（`orders.js`） |
+| storage.html | **数据管理（F2）**：存储占用、19 类单据、历史快照的查看 / 恢复 / 导出 / 删除，以及一次性预填清理（`storage.js`） |
 
 ---
 
@@ -399,12 +407,21 @@ userKey('doc_snapshots_' + DT)    // 导出历史快照（最多 50 条，见 sa
 userKey(DT + '_templates_v1')     // 模板配置数据
 userKey('orders_v1')              // 订单主数据（阶段 C，独立 key，不碰 doc_data）
 userKey('ai_prefill_' + DT)       // AI 预填数据，页面 init 一次性消费后删除
+userKey('order_prefill_' + DT)    // 订单开单的一次性预填（F1 / C1）
+userKey('src_prefill_' + DT)      // 底稿开单的一次性预填（两级链）
+userKey('fx_rates_' + FROM)       // 汇率缓存（currency-converter，断网回退）
 'app_lang'                        // 语言设置（不带前缀）
 'app_geo_lang'                    // IP 地理探测语言（不带前缀）
 'app_theme'                       // 主题设置（不带前缀）
 'ai_config'                       // AI 配置（不带前缀，含 apiKey）
 'invoice_gen_user_id'             // 用户标识（不带前缀，getUserId 首次调用时生成）
 ```
+
+**F2 数据管理怎么归类**：`common.js` 的 `storageCategoryOf(key)` 按上面的前缀把 key 分成
+单据数据 / 历史快照 / 元信息 / 订单 / 模板 / 汇率缓存 / 一次性预填 / 设置 / 其他；
+`getStorageReport()` 汇总字节与每类单据明细（含未保存的类型）。字节按 UTF-16 估算
+（`2 * (key.length + value.length)`），容量条按浏览器常见 5MB 上限计算，仅作参考——
+真实配额以写入失败为准（`isQuotaError` + `saveDocData` 的 toast）。
 
 ---
 

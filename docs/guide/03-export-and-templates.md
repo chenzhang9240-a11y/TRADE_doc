@@ -48,6 +48,7 @@
 - `backupTRADE_docData()`（common.js:2710）：把整个 localStorage 导出为 `TRADE_doc_backup_YYYY-MM-DD.json`（2026-11 由 `tradekit_` 前缀改名）
 - `restoreTRADE_docData(file)`（common.js:2732）：确认后 `localStorage.clear()` 再全量写入，最后 `location.reload()`
 - 首页「快速操作 → 导出数据」调用 `backupTRADE_docData()`；旁边的「恢复备份数据」选文件后调用 `restoreTRADE_docData(file)`（全量覆盖，先 confirm 再 reload）。回归见 `tests/backup.spec.js`
+- **数据管理页（`storage.html`，F2）**提供同一对入口，并额外支持按单据导出 JSON、单条快照导出、删除/恢复；完整备份仍是**全量 localStorage**（包含所有 `user_*` 命名空间），恢复会覆盖当前全部数据。
 
 ### 首页工作台（index.html）
 - `getDashboardStats()`（common.js:1504）：统计文档数、本月生成数、模板数、本月导出数

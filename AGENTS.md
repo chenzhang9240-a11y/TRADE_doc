@@ -2,7 +2,7 @@
 
 本项目的规则**只有一份**，入口是 [CLAUDE.md](CLAUDE.md)。
 
-- 硬约束（18 条）、关键坐标、命令、变更流程 → [CLAUDE.md](CLAUDE.md)
+- 硬约束（19 条）、关键坐标、命令、变更流程 → [CLAUDE.md](CLAUDE.md)
 - 架构细节 / 功能实现 / 导出与模板 / 工程规范 / 决策记录 → [docs/guide/](docs/guide/)
 - 旧版 AGENTS.md（38KB，与当时的 CLAUDE.md 重复且已滞后）→ [docs/archive/AGENTS-2026-11-legacy.md](docs/archive/AGENTS-2026-11-legacy.md)
 

@@ -84,7 +84,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js
-   # 2. 回归测试（208 例，约 360 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（219 例，约 360 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
    CI（`.github/workflows/test.yml`）在 push `main` / 提 PR 时跑同样的检查；Linux 上 webServer 用 `python3`（`PYTHON` 环境变量可覆盖）。
@@ -93,7 +93,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：208 个 Playwright 用例，跑一遍约 360 秒。**
+**已有自动化回归网：219 个 Playwright 用例，跑一遍约 360 秒。**
 
 ```bash
 npx playwright test                 # 全量
@@ -117,6 +117,7 @@ npx playwright test tests/smoke.spec.js   # 只跑冒烟
 - `tests/offline.spec.js`（5）：断网导出 Excel（断言无外网请求）+ 断网打开页面 + 汇率回退缓存并提示 + localhost 不注册 SW + `?sw=1` 注册后断网仍能渲染
 - `tests/hygiene.spec.js`（8）：CI 公司字段不串到 shipperName、PI/CQ/成本估算能取到单号、表单与明细表都有 aria-label、图标按钮有 aria-label、首页模板数只算自定义、最近文档转义（`<img onerror>` 不执行）、相对时间中文、汇率提示带取价时间
 - `tests/backup.spec.js`（2）：首页恢复合法备份会全量覆盖并刷新（旧键消失、`confirm` 文案说清"覆盖"）；坏 JSON 只提示、不清数据
+- `tests/storage.spec.js`（11）：数据管理页的空态/19 行、概览字节与分类求和、删除当前数据（保留历史）、数据+历史、快照恢复/删除/清空、一次性预填清理、单张导出、容量 80% 警告、配额失败 toast、本月导出计数、英文与 390px 布局
 - `tests/order-bundle.spec.js`（4）：一键生成 8 张（一级来自订单、二级来自本次 CI/PL）、默认跳过已有 / 覆盖后二级跟随、整套 Excel（一个文件 8 个不重名 sheet）、整套 PDF（一个窗口 8 段分页）
 - 引擎 8 个 spec（`ci-engine` / `pl-engine` / `engine-pages-3-4` / `5-6` / `7-9` / `10-12` / `engine-page-13` / `engine-sli`）：14 页表单的字段名 / setter / 分区 / 明细列 / 行数 / 合计与 `tests/_fixtures/engine-structure.json` 逐项相等（E3 起旧实现已删除，不再做两模式对比）；14 份预览金标准逐字符相等
 - `tests/engine-sli.spec.js`（4）：发货人委托书的海运/空运结构基线、预览金标准、引擎下的存取 / Tab / 明细增删 / 合计 / 布尔 / 货币重算

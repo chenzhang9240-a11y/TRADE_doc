@@ -2,7 +2,7 @@
 
 **动手改代码前先读本文件。** 这里只放三样东西：硬约束、关键坐标、命令。详细的架构与功能实现已拆到 [`docs/guide/`](docs/guide/)，**按需查阅，不要一次全读**。
 
-项目一句话：免费开源的外贸单证工具，**纯静态**（原生 HTML/CSS/JS，无构建、无框架、无后端），20 个页面（19 个单证/工具页 + 首页）+ 1 个订单页，数据全部在浏览器 `localStorage`，不上传服务器。
+项目一句话：免费开源的外贸单证工具，**纯静态**（原生 HTML/CSS/JS，无构建、无框架、无后端），22 个页面（19 个单证/工具页 + 首页 + 订单页 + 数据管理页），数据全部在浏览器 `localStorage`，不上传服务器。
 
 ---
 
@@ -30,6 +30,7 @@
 | 16 | **「生成 = 快照」**：不写自动同步。一级单据可「回写订单」（空值不写、明细行数不一致不写）；二级单据**不许回写订单**，只能「重新从底稿取数」（只覆盖商业字段、覆盖前列出会变几个值） | 自动化会用没填完的单据清空主数据，或把两套数据搞乱 |
 | 17 | **14 个单证页的「表单」由 `doc-engine.js` + `schema-*.js` 渲染，且这是唯一实现（E3 已删除旧 `renderForm`，没有 `?legacy=1` 回退）**：改字段只改 schema/引擎；表单结构由 `tests/_fixtures/engine-structure.json` 锁定（改结构要跑 `node tests/_update-engine-structure.js` 并 review diff）。成本估算（多级成本表 + 计算列 + 小计行）仍是手写，见 `docs/guide/02-features-core.md` | 改字段却只改页面/预览，表单与导出对不上；跨页复制旧实现会把已删除的代码又带回来 |
 | 18 | **「一键生成整套」默认跳过已有单据**：覆盖必须由人显式点「重新生成（覆盖）」并二次确认；二级单据必须在 CI/PL 落盘之后再生成（读的是**本次**写入的底稿）；一级单据的发票号为空时用订单号兜底（PL/CPL 本来就这么映射） | 静默覆盖会直接抹掉用户手改过的单据；先开二级会读到上一次的旧底稿，或整批号码为空 |
+| 19 | **删除单据数据必须成组**：`doc_data_<dt>` + `doc_meta_<dt>` 一起删；历史快照默认保留，只有显式选「数据 + 历史」才删 `doc_snapshots_<dt>`；订单 / 模板 / 汇率缓存 / 设置**永不随单据删除**；恢复快照只覆盖当前数据、不删快照 | 残留 meta 让首页统计和「最后保存」显示脏数据；误删订单/模板是不可逆的主数据丢失 |
 
 ---
 
@@ -48,6 +49,7 @@
 | 离线缓存清单 | `sw.js` 的 `ASSETS` / `VERSION` |
 | 字段契约基线 | `tests/_schema-baseline.json`（生成器 `tests/_update-schema-baseline.js`） |
 | 统一引擎（**唯一实现**） | `doc-engine.js` + 14 份 schema；旧 `renderForm` 已删除；结构基线 `tests/_fixtures/engine-structure.json`（生成器 `tests/_update-engine-structure.js`）；预览金标准 `tests/_fixtures/` 下 14 份 |
+| 数据管理（F2） | `storage.html` + `storage.js`；统计/删除/恢复 API 在 `common.js`：`getStorageReport` / `deleteDocStorage` / `restoreSnapshotToDoc` / `deleteAllDocStorage` / `deleteAllSnapshotStorage` / `purgePrefillStorage` |
 
 ---
 
@@ -62,7 +64,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js
 
-# 全量回归（208 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（219 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
@@ -107,10 +109,10 @@ node tests/_update-engine-structure.js && git diff tests/_fixtures/engine-struct
 
 | 日期 | 决策 |
 |---|---|
+| 2026-12-02 | **阶段 F2 · 数据管理**：新增 `storage.html` / `storage.js` + `common.js` 的存储统计/删除/恢复 API，把单据、历史快照、订单、模板、汇率缓存、一次性预填按分类列出来，可查看占用、删除、恢复、单张导出。删除规则见硬约束 19：data + meta 成组删、历史默认保留、订单/模板/设置永不随单据删。容量按 UTF-16 字节估算、以 5MB 为参考，≥80% 首页与数据管理页警告；配额写失败给可见 toast。顺带修首页「本月导出」永远为 0（`addSnapshot` 补 `_createdAt`）。测试 208→219 例 |
 | 2026-12-02 | **阶段 E3 · 旧 `renderForm` 退场（14 页）**：删掉 14 个页面里约 1200 行旧表单渲染，引擎成为表单唯一实现；`?legacy=1` / `?engine=0` 开关一并移除。等价测试换成**结构基线**：`tests/_fixtures/engine-structure.json` 锁定每页的字段名/setter/分区/明细列/行数/合计（含 SLI 海运+空运两份），生成器 `tests/_update-engine-structure.js`。预览金标准、字段契约基线、行为测试全部保留。删除时踩到一次坑：CI 的 `CURRENCY_WORDS`/`numToWords` 是 renderForm 与 renderPreview 之间的**顶层**代码，跟着旧渲染一起被删 → 预览报错；已恢复 |
 | 2026-12-02 | **阶段 F1 · 单证包一键生成**：订单页「单据包」加四个动作（生成整套 / 覆盖重生成 / 整套 Excel / 整套 PDF）。默认跳过已有单据，覆盖必须二次确认；生成顺序固定为「4 张一级从订单 → 4 张二级从本次写入的 CI/PL」；一级单据发票号为空用订单号兜底，否则整套号码全空。整套 Excel 是一个 workbook 的 8 个 sheet；整套 PDF 是一个打印窗口、每张单据分页，仍走矢量打印 |
 | 2026-12-02 | **阶段 E · 发货人委托书接入引擎（14/15）**：新增 `modes`（海运/空运 Tab + 面板内字段/明细/汇总）、字段级 `onchange`、`items.rowsPath/call/remove`。海运 / 空运两套字段与旧实现逐项相等，两种模式整页截图 **SHA256 逐字节相同**，预览金标准锁定导出。**成本估算不接入**：5 模式 × 4 成本段 × 11 列计算表（币种下拉、计算列、小计行）是表格计算不是普通表单，强接会让 schema 比原代码更长 |
-| 2026-12-01 | **引擎转正**：13 个单证页的**表单**默认由 `doc-engine.js` + `schema-*.js` 渲染，`?legacy=1` 保留旧实现作退路。转正当场抓出三个「两种实现各自都能跑」时看不出来的 bug：报价单/详细装箱单的条款字段**串键**（`termsAndConditions` / `packingRemarks` 写成 `terms` / `remarks`，会静默把数据分成两份）、币种下拉**变空**（`CURRENCIES` 是 `const`，`window.CURRENCIES` 取不到）、CI 两个 placeholder 漏抄。加固：引擎测试改为比**字段名**而非只比数量 |
 
 更早的决策（B0–B6、P0 止血、合计自动化、PDF 页边距等）全部在 [05-decisions.md](docs/guide/05-decisions.md)。
 
