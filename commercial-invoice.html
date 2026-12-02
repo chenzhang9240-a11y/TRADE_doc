@@ -340,11 +340,9 @@ function renderForm() {
   var totalPkgs = d.items.reduce(function(s, it) { return s + (parseFloat(it.noOfPkgs) || 0); }, 0);
   var totalWeight = d.items.reduce(function(s, it) { return s + (parseFloat(it.weight) || 0); }, 0);
   var totalQty = d.items.reduce(function(s, it) { return s + (parseFloat(it.qty) || 0); }, 0);
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
 
-  // ===== 统一引擎试点（?engine=1）=====
-  // 只接管**表单**。下面原有的渲染代码、以及 renderPreview（导出/打印用的版式）
-  // 都不动，所以加不加这个开关，导出的东西完全一样。
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: d, isZh: isZh, isFld: isFld, tr: tr,
       setter: 'window._ciSet', itemSetter: 'window._ciItem',
@@ -365,247 +363,11 @@ function renderForm() {
       return;
     }
   }
-
-  function set(field, value) {
-    data[field] = value;
-    saveDocData(DT, data);
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
   }
-
-  function setItem(idx, field, value) {
-    data.items[idx][field] = value;
-    autoCalcItem(DT, data.items[idx]);
-    saveDocData(DT, data);
-    renderForm();
-  }
-
-  var html = '';
-
-  // Logo Upload
-  if (isFld('logo')) {
-  html += '<div class="section-card">';
-  html += '<h3>' + (isZh ? '企业信息 & Logo' : 'Company Info & Logo') + '</h3>';
-  html += '<div class="logo-upload">';
-  html += '  <div class="logo-upload-label">' + tr.logoLabel + '</div>';
-  html += '  <div style="display:flex;align-items:center;gap:12px;">';
-  if (d.logo) {
-    html += '  <div class="logo-preview-wrap">';
-    html += '    <img src="' + d.logo + '" alt="logo">';
-    html += '    <button class="logo-remove" onclick="window._ciRemoveLogo()">X</button>';
-    html += '  </div>';
-  } else {
-    html += '  <label class="logo-upload-btn">';
-    html += '    ' + svg('Upload', 14);
-    html += '    <span>' + tr.uploadLogo + '</span>';
-    html += '    <input type="file" accept="image/*" onchange="window._ciLogoUpload(event)">';
-    html += '  </label>';
-  }
-  html += '  <span class="logo-upload-hint">' + tr.logoHint + '</span>';
-  html += '  </div>';
-  html += '</div>';
-  }
-
-  // Shipper / Exporter
-  if (isFld('shipper.company') || isFld('shipper.address') || isFld('shipper.name') || isFld('shipper.phone') || isFld('shipper.taxId')) {
-  html += '<div class="section-card">';
-  html += '<h3>' + (isZh ? 'Shipper / Exporter / 发货人/出口商' : 'Shipper / Exporter') + '</h3>';
-  html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));">';
-  if (isFld('shipper.company')) {
-  html += '<div class="form-label">' + (isZh ? '公司' : 'Company') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<input class="input-field" value="' + esc(d.shipperCompany) + '" onchange="window._ciSet(\'shipperCompany\',this.value)" placeholder="' + (isZh ? '公司名称' : 'Company name') + '">';
-  }
-  if (isFld('shipper.address')) {
-  html += '<div class="form-label">' + (isZh ? '地址' : 'Address') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<textarea class="input-field" rows="2" onchange="window._ciSet(\'shipperAddress\',this.value)" placeholder="' + (isZh ? '完整地址' : 'Full address') + '">' + esc(d.shipperAddress) + '</textarea>';
-  }
-  if (isFld('shipper.name')) {
-  html += '<div class="form-label">' + (isZh ? '联系人' : 'Contact Person') + '</div>';
-  html += '<input class="input-field" value="' + esc(d.shipperName) + '" onchange="window._ciSet(\'shipperName\',this.value)" placeholder="' + (isZh ? '联系人姓名' : 'Contact name') + '">';
-  }
-  if (isFld('shipper.phone')) {
-  html += '<div class="form-label">' + (isZh ? '电话' : 'Phone') + '</div>';
-  html += '<input class="input-field" type="tel" value="' + esc(d.shipperPhone) + '" onchange="window._ciSet(\'shipperPhone\',this.value)" placeholder="+86">';
-  }
-  if (isFld('shipper.taxId')) {
-  html += '<div class="form-label">' + (isZh ? '税号' : 'Tax ID') + '</div>';
-  html += '<input class="input-field" value="' + esc(d.shipperTaxId) + '" onchange="window._ciSet(\'shipperTaxId\',this.value)" placeholder="VAT / GST / EIN">';
-  }
-  html += '</div>';
-  html += '</div>';
-  }
-
-  // Consignee
-  if (isFld('consignee.company') || isFld('consignee.address') || isFld('consignee.name') || isFld('consignee.phone') || isFld('consignee.taxId')) {
-  html += '<div class="section-card" style="margin-top:16px;">';
-  html += '<h3>' + (isZh ? 'Consignee / 收货人' : 'Consignee') + '</h3>';
-  html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));">';
-  if (isFld('consignee.company')) {
-  html += '<div class="form-label">' + (isZh ? '公司' : 'Company') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<input class="input-field" value="' + esc(d.consigneeCompany) + '" onchange="window._ciSet(\'consigneeCompany\',this.value)" placeholder="' + (isZh ? '公司名称' : 'Company name') + '">';
-  }
-  if (isFld('consignee.address')) {
-  html += '<div class="form-label">' + (isZh ? '地址' : 'Address') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<textarea class="input-field" rows="2" onchange="window._ciSet(\'consigneeAddress\',this.value)" placeholder="' + (isZh ? '完整地址' : 'Full address') + '">' + esc(d.consigneeAddress) + '</textarea>';
-  }
-  if (isFld('consignee.name')) {
-  html += '<div class="form-label">' + (isZh ? '联系人' : 'Contact Person') + '</div>';
-  html += '<input class="input-field" value="' + esc(d.consigneeName) + '" onchange="window._ciSet(\'consigneeName\',this.value)" placeholder="' + (isZh ? '联系人姓名' : 'Contact name') + '">';
-  }
-  if (isFld('consignee.phone')) {
-  html += '<div class="form-label">' + (isZh ? '电话' : 'Phone') + '</div>';
-  html += '<input class="input-field" type="tel" value="' + esc(d.consigneePhone) + '" onchange="window._ciSet(\'consigneePhone\',this.value)" placeholder="+1">';
-  }
-  if (isFld('consignee.taxId')) {
-  html += '<div class="form-label">' + (isZh ? '税号' : 'Tax ID') + '</div>';
-  html += '<input class="input-field" value="' + esc(d.consigneeTaxId) + '" onchange="window._ciSet(\'consigneeTaxId\',this.value)" placeholder="Tax ID">';
-  }
-  html += '</div>';
-  html += '</div>';
-  }
-
-  // Invoice Details
-  if (isFld('invoice.invoiceNo') || isFld('invoice.poNo') || isFld('invoice.dateOfExport') || isFld('invoice.lCNo') || isFld('invoice.waybillNo') || isFld('invoice.reasonForExport')) {
-  html += '<div class="section-card" style="margin-top:16px;">';
-  html += '<h3>' + (isZh ? 'Invoice Details / 发票信息' : 'Invoice Details') + '</h3>';
-  html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  if (isFld('invoice.invoiceNo')) {
-  html += labelInput((isZh ? '发票号码' : 'Invoice No.') + ' *', d.invoiceNo, 'invoiceNo', isZh ? 'INV-2026-001' : 'INV-2026-001');
-  }
-  if (isFld('invoice.poNo')) {
-  html += labelInput((isZh ? '订单号' : 'PO / Reference No.') + ' *', d.poNo, 'poNo', isZh ? 'PO-2026-001' : 'PO-2026-001');
-  }
-  if (isFld('invoice.dateOfExport')) {
-  html += labelInputDate((isZh ? '出口日期' : 'Date of Export') + ' *', d.dateOfExport, 'dateOfExport');
-  }
-  if (isFld('invoice.lCNo')) {
-  html += labelInput(isZh ? '信用证号' : 'L/C No.', d.lCNo, 'lCNo', isZh ? 'L/C number' : 'L/C number');
-  }
-  if (isFld('invoice.waybillNo')) {
-  html += labelInput(isZh ? '运单号' : 'Waybill No.', d.waybillNo, 'waybillNo', isZh ? '运单号码' : 'Waybill number');
-  }
-  if (isFld('invoice.reasonForExport')) {
-  html += labelSelect(isZh ? '出口原因' : 'Reason for Export', d.reasonForExport, 'reasonForExport', [
-    ['commercial', isZh ? '商业' : 'Commercial'],
-    ['personal_gift', isZh ? '个人礼品' : 'Personal Gift'],
-    ['repair', isZh ? '维修退货' : 'Return for Repair'],
-    ['other', isZh ? '其他' : 'Other']
-  ]);
-  }
-  html += '</div>';
-  html += '</div>';
-  }
-
-  // Payment Terms & Currency & Countries
-  if (isFld('invoice.paymentTerms') || isFld('currency') || isFld('invoice.exportCountry') || isFld('invoice.destinationCountry')) {
-  html += '<div class="section-card" style="margin-top:16px;">';
-  html += '<h3>' + (isZh ? 'Terms / 条款' : 'Commercial Terms') + '</h3>';
-  html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  if (isFld('invoice.paymentTerms')) {
-  html += labelInput((isZh ? '付款条件' : 'Payment Terms') + ' *', d.paymentTerms, 'paymentTerms', 'T/T, L/C');
-  }
-  if (isFld('currency')) {
-  html += labelSelect(isZh ? '币种' : 'Currency', d.currency, 'currency', CURRENCIES.map(function(c) { return [c, currencyLabel(c, isZh)]; }));
-  }
-  if (isFld('invoice.exportCountry')) {
-  html += labelInput(isZh ? '出口国家' : 'Country of Export', d.exportCountry, 'exportCountry', isZh ? '如: China' : 'e.g. China');
-  }
-  if (isFld('invoice.destinationCountry')) {
-  html += labelInput(isZh ? '目的地国家' : 'Destination Country', d.destinationCountry, 'destinationCountry', isZh ? '如: United States' : 'e.g. United States');
-  }
-  html += '</div>';
-  html += '</div>';
-  }
-
-  // Items Table
-  // Determine which item columns are visible
-  var itemCols = [
-    { key: 'items.marks', label: 'MARKS', labelCn: '唛头', subCn: '唛头', subEn: 'Marks', field: 'marks', type: 'text' },
-    { key: 'items.pkgs', label: 'NO. PKGS', labelCn: '件数', subCn: '包装件数', subEn: 'No. of Packages', field: 'noOfPkgs', type: 'number' },
-    { key: 'items.packaging', label: 'PACKAGING', labelCn: '包装类型', subCn: '包装类型', subEn: 'Packaging Type', field: 'typeOfPackaging', type: 'text' },
-    { key: 'items.origin', label: 'ORIGIN', labelCn: '原产国', subCn: '原产国', subEn: 'Country of Origin', field: 'countryOfOrigin', type: 'text' },
-    { key: 'items.description', label: 'DESCRIPTION', labelCn: '货品描述', subCn: '货品完整描述', subEn: 'Full Description', field: 'description', type: 'textarea' },
-    { key: 'items.hsCode', label: 'HS CODE', labelCn: 'HS编码', subCn: '海关编码', subEn: 'HS Code', field: 'hsCode', type: 'text' },
-    { key: 'items.qty', label: 'QTY', labelCn: '数量', subCn: '数量', subEn: 'Quantity', field: 'qty', type: 'number' },
-    { key: 'items.unit', label: 'UNIT', labelCn: '单位', subCn: '计量单位', subEn: 'Unit of Measure', field: 'unitOfMeasure', type: 'text' },
-    { key: 'items.weight', label: 'WEIGHT', labelCn: '重量', subCn: '重量(KG)', subEn: 'Weight (KG)', field: 'weight', type: 'number' },
-    { key: 'items.unitValue', label: 'UNIT VALUE', labelCn: '单价', subCn: '单价', subEn: 'Unit Price', field: 'unitValue', type: 'number' },
-    { key: 'items.total', label: 'TOTAL VALUE', labelCn: '总价', subCn: '行总价', subEn: 'Line Total', field: 'totalValue', type: 'number' }
-  ];
-  var visCols = itemCols.filter(function(c) { return isFld(c.key); });
-
-  if (visCols.length > 0) {
-  html += '<div class="section-card" style="margin-top:16px;">';
-  html += '<h3>' + (isZh ? 'Goods Description / 商品明细' : 'Goods Description') + '</h3>';
-  html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-  html += '<p style="font-size:13px;color:var(--text-muted);">' + (isZh ? '逐项添加商品，行总价 = 数量 × 单价。' : 'Add items. Total = qty × unit price.') + '</p>';
-  html += '<button class="btn btn-success btn-sm" onclick="window._ciAddItem()">' + tr.addItem + '</button>';
-  html += '</div>';
-  html += '<div class="items-table-container">';
-  html += '<table class="items-table">';
-  html += '<thead><tr><th>#</th>';
-  visCols.forEach(function(c) {
-    html += '<th>' + (isZh ? c.labelCn : c.label) + '<span class="col-label-cn">' + (isZh ? c.subCn : c.subEn) + '</span></th>';
-  });
-  html += '<th>' + (isZh ? '操作' : 'Action') + '</th></tr></thead>';
-  html += '<tbody>';
-  data.items.forEach(function(item, idx) {
-    html += '<tr><td class="row-number">' + (idx + 1) + '</td>';
-    visCols.forEach(function(c) {
-      var val = esc(item[c.field] || '');
-      if (c.type === 'textarea') {
-        html += '<td class="description-cell"><textarea class="input-field input-field-sm" rows="3" onchange="window._ciItem(' + idx + ',\'' + c.field + '\',this.value)">' + val + '</textarea></td>';
-      } else if (c.type === 'number' && (c.key === 'items.qty' || c.key === 'items.pkgs')) {
-        html += '<td><input class="input-field input-field-xs text-center" type="number" min="0" value="' + val + '" onchange="window._ciItem(' + idx + ',\'' + c.field + '\',this.value)"></td>';
-      } else if (c.type === 'number') {
-        html += '<td><input class="input-field input-field-xs text-right" type="number" min="0" step="0.01" value="' + val + '" onchange="window._ciItem(' + idx + ',\'' + c.field + '\',this.value)"></td>';
-      } else {
-        html += '<td><input class="input-field input-field-xs" value="' + val + '" onchange="window._ciItem(' + idx + ',\'' + c.field + '\',this.value)"></td>';
-      }
-    });
-    html += '<td class="actions"><button class="btn btn-danger" onclick="window._ciRemoveItem(' + idx + ')" ' + (data.items.length <= 1 ? 'disabled' : '') + '>&times;</button></td>';
-    html += '</tr>';
-  });
-  html += '</tbody></table></div>';
-  html += '</div>';
-  }
-
-  // Totals —— 全部由明细自动汇总（2026-11 起移除"手动填写合计"的输入框）
-  if (isFld('totals.packages') || isFld('totals.qty') || isFld('totals.weight') || isFld('totals.invoiceValue')) {
-  var totRows = [];
-  if (isFld('totals.packages')) totRows.push({ label: (isZh ? '总件数' : 'Total Packages'), value: totalPkgs > 0 ? totalPkgs.toFixed(0) : '' });
-  if (isFld('totals.qty')) totRows.push({ label: (isZh ? '总数量' : 'Total Qty'), value: totalQty > 0 ? String(totalQty) : '' });
-  if (isFld('totals.weight')) totRows.push({ label: (isZh ? '总重量(kg)' : 'Total Weight (kg)'), value: totalWeight > 0 ? totalWeight.toFixed(2) : '' });
-  if (isFld('totals.invoiceValue')) totRows.push({ label: (isZh ? '总货值' : 'Total Invoice Value') + ' (' + d.currency + ')', value: subtotal > 0 ? subtotal.toFixed(2) : '' });
-  html += totalsSummaryHtml(totRows);
-  }
-
-  // Declaration & Signature
-  if (isFld('declaration.text') || isFld('declaration.footerNote') || isFld('declaration.signatureName') || isFld('declaration.title') || isFld('declaration.date')) {
-  html += '<div class="section-card" style="margin-top:16px;">';
-  html += '<h3>' + (isZh ? 'Declaration & Signature / 声明与签名' : 'Declaration & Signature') + '</h3>';
-  if (isFld('declaration.text')) {
-  html += '<div class="form-label">' + (isZh ? '声明' : 'Declaration') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<textarea class="input-field" rows="2" onchange="window._ciSet(\'declaration\',this.value)">' + esc(d.declaration) + '</textarea>';
-  }
-  if (isFld('declaration.footerNote')) {
-  html += '<div class="form-label">' + (isZh ? '备注' : 'Footer Note') + ' <span style="color:#dc2626;">*</span></div>';
-  html += '<textarea class="input-field" rows="2" onchange="window._ciSet(\'footerNote\',this.value)">' + esc(d.footerNote) + '</textarea>';
-  }
-  html += '<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:12px;">';
-  if (isFld('declaration.signatureName')) {
-  html += labelInput(isZh ? '签名姓名' : 'Signature Name', d.signatureName, 'signatureName', isZh ? '全名' : 'Full name');
-  }
-  if (isFld('declaration.title')) {
-  html += labelInput(isZh ? '职务' : 'Title', d.signatureTitle, 'signatureTitle', isZh ? '职务' : 'Job title');
-  }
-  if (isFld('declaration.date')) {
-  html += labelInputDate(isZh ? '日期' : 'Date', d.signatureDate, 'signatureDate');
-  }
-  html += '</div>';
-  html += '</div>';
-  }
-  html += '</div></div>';
-
-  document.getElementById('form-container').innerHTML = html;
 }
 
 // ===== Number to Words for SAY TOTAL =====
@@ -655,6 +417,7 @@ function numToWords(n) {
 }
 
 // ===== Preview Rendering =====
+
 function renderPreview() {
   var d = data;
   var isZhPreview = previewLang === 'zh';

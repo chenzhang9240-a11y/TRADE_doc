@@ -1,18 +1,17 @@
-// ===== 单据渲染引擎（阶段 C3 · 试点：4 张单据的表单 · 2026-12）=====
+// ===== 单据渲染引擎（阶段 C3 试点 → 2026-12 E3：表单的唯一实现）=====
 //
-// 目的：把「19 个页面各写一份 renderForm / renderPreview」（实测 19+19 份、
-// 约 6000 行内联脚本）换成「每页一份字段描述（schema）+ 一份通用渲染器」。
+// 原来 19 个页面各写一份 renderForm（约 3000 行内联脚本）。现在 14 个单证页的
+// **表单**由「每页一份字段描述（schema）+ 这份通用渲染器」生成；旧 renderForm
+// 已在 E3 删除，页面里只剩按钮绑定、来源条和 renderPreview。
 //
-// 试点范围（重要）：
-//   ✅ 只接管**表单**（Edit 页）。用 ?engine=1 才生效，默认仍走页面原代码。
-//   ❌ 不碰**预览**（Preview 页）。预览 = 打印/PDF 的内容，是逐页手工调过的版式，
-//      这份代码一行都不改 —— 所以导出在物理上不可能变化。
+// 边界（重要）：
+//   ✅ 只管**表单**（Edit 页）。
+//   ❌ 不碰**预览**（Preview 页）—— 预览 = 打印/PDF 的内容，仍是逐页手工版式，
+//      所以引擎的改动在物理上不会改变导出结果（预览金标准会兜底）。
 //
-// 四张页面已经证明这些差异都能用 schema 表达（不是为某一页定制）：
-//   商业发票 CI   Logo 区 / 表头带副标题 / 合计在明细卡片外
-//   装箱单 PL     标题走 fB / 表头无副标题 / 合计在卡片内 / 签名独立成区
-//   形式发票 PI   自定义 Logo 块 / 字段不受模板可见性控制 / 明细金额只读
-//   详细装箱单 CPL 整宽地址字段 / 两列分区 / 汇总+备注+签署合成一块 / 15 列明细
+// 已接入 14 页：CI / PL / PI / CPL / 报价单 / 合同 / 保险单 / 原产地证 / 报关单 /
+//   受益人证明 / 熏蒸证明 / 检验证书 / 提单 / 发货人委托书（海运空运模式 Tab）。
+// 未接入：成本估算（5 模式 × 4 成本段 × 11 列计算表，属表格计算，保留手写）。
 (function () {
   var SCHEMAS = {};
 
@@ -486,17 +485,8 @@
   window.DOC_ENGINE = {
     register: function (dt, schema) { SCHEMAS[dt] = schema; return this; },
     has: function (dt) { return !!SCHEMAS[dt]; },
-    // 2026-12 起**默认启用**：13 页的表单都由引擎渲染。
-    //   ?legacy=1  → 强制走页面的旧 renderForm（出问题时的自救开关，至少留一个版本）
-    //   ?engine=0  → 同上（旧链接兼容）
-    //   ?engine=1  → 强制走引擎（本来也是默认，保留给测试/书签）
-    enabled: function () {
-      var q = location.search;
-      if (/[?&]legacy=1\b/.test(q)) return false;
-      if (/[?&]engine=0\b/.test(q)) return false;
-      return true;
-    },
-    // 返回 null 表示"引擎不管这页"，调用方继续走原代码
+    // 2026-12 E3 起旧 renderForm 已删除：引擎就是表单的唯一实现，没有开关、没有回退路径
+    // 返回 null 表示"引擎不管这页"（没有注册 schema），调用方应给出明确提示
     renderForm: function (dt, ctx) {
       if (!SCHEMAS[dt]) return null;
       var out = renderForm(dt, ctx);

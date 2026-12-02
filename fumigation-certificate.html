@@ -114,9 +114,9 @@ function renderForm(){
   var excelBtn=document.getElementById('btn-excel');if(excelBtn){excelBtn.textContent=tr.exportExcel;excelBtn.onclick=function(){doExportExcel(DT,data);};}
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
   var h='';
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
 
-  // ===== 统一引擎试点（?engine=1）=====
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: d, isZh: isZh, tr: tr,
       isFld: (typeof isFld === 'function' ? isFld : function () { return true; }),
@@ -130,30 +130,13 @@ function renderForm(){
       return;
     }
   }
-  h+='<div class="section-card"><h3>'+fB(isZh?'证书信息':'Certificate Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'证书号':'Certificate No.',d.certificateNo,'certificateNo','');h+=lI(isZh?'发票号':'Invoice No.',d.invoiceNo,'invoiceNo','');
-  h+=lID(isZh?'签发日期':'Date of Issue',d.dateOfIssue,'dateOfIssue');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'发货人与收货人':'Shipper & Consignee','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'发货人':'Shipper',d.shipperName,'shipperName','');h+=lI(isZh?'地址':'Address',d.shipperAddress,'shipperAddress','');
-  h+=lI(isZh?'收货人':'Consignee',d.consigneeName,'consigneeName','');h+=lI(isZh?'地址':'Address',d.consigneeAddress,'consigneeAddress','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'商品信息':'Commodity Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'商品名称':'Commodity Name',d.commodityName,'commodityName','');h+=lI(isZh?'商品描述':'Description',d.commodityDescription,'commodityDescription','');
-  h+=lI(isZh?'件数':'No. of Packages',d.numberOfPkgs,'numberOfPkgs','');h+=lI(isZh?'包装类型':'Type of Packaging',d.typeOfPackaging,'typeOfPackaging','');
-  h+=lI(isZh?'毛重':'Gross Weight',d.grossWeight,'grossWeight','');h+=lI(isZh?'体积':'Volume',d.volume,'volume','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'熏蒸信息':'Fumigation Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'熏蒸剂':'Fumigant',d.fumigant,'fumigant','');h+=lI(isZh?'熏蒸方式':'Fumigation Method',d.fumigationMethod,'fumigationMethod','');
-  h+=lI(isZh?'熏蒸温度':'Temperature',d.fumigationTemperature,'fumigationTemperature','');h+=lI(isZh?'熏蒸时长':'Duration',d.fumigationDuration,'fumigationDuration','');
-  h+=lID(isZh?'熏蒸日期':'Date',d.fumigationDate,'fumigationDate');h+=lI(isZh?'熏蒸地点':'Location',d.fumigationLocation,'fumigationLocation','');
-  h+=lI(isZh?'熏蒸员':'Fumigator',d.fumigatorName,'fumigatorName','');h+=lI(isZh?'执照号':'License No.',d.fumigatorLicense,'fumigatorLicense','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'运输信息':'Transport Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'船名':'Vessel',d.vessel,'vessel','');h+=lI(isZh?'装货港':'Port of Loading',d.portOfLoading,'portOfLoading','');
-  h+=lI(isZh?'卸货港':'Port of Discharge',d.portOfDischarge,'portOfDischarge','');h+=lI(isZh?'原产国':'Country of Origin',d.countryOfOrigin,'countryOfOrigin','');
-  h+=lI(isZh?'目的国':'Destination Country',d.destinationCountry,'destinationCountry','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'声明':'Declaration','')+'</h3>';
-  h+='<div><div class="form-label">'+(isZh?'声明内容':'Declaration Text')+'</div><textarea class="input-field" rows="3" onchange="window._fcSet(\'declaration\',this.value)">'+esc(d.declaration)+'</textarea></div>';
-  h+='</div>';
-  document.getElementById('form-container').innerHTML=h;
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
+  }
 }
+
 function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(en,zh){return isZh2?zh:en;}

@@ -198,10 +198,9 @@ function renderForm(){
   var totalNetW=items.reduce(function(s,it){return s+(parseFloat(it.netWeight)||0);},0);
   var totalGrossW=items.reduce(function(s,it){return s+(parseFloat(it.grossWeight)||0);},0);
   var totalMeasCalc=items.reduce(function(s,it){return s+(parseFloat(it.measurement)||0);},0);
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
 
-  // ===== 统一引擎试点（?engine=1）=====
-  // 只接管表单。预览/导出仍走下面的原代码，加不加开关导出的东西都一样。
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: d, isZh: isZh, isFld: isFld, tr: tr,
       titleFn: fB,
@@ -215,73 +214,13 @@ function renderForm(){
       return;
     }
   }
-  var h='';
-  h+='<div class="section-card"><h3>'+fB(isZh?'发货人':'Shipper','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  if(isFld('shipper.shipperCompany'))h+=lI(isZh?'公司':'Company',d.shipperCompany,'shipperCompany','');
-  if(isFld('shipper.shipperAddress'))h+=lI(isZh?'地址':'Address',d.shipperAddress,'shipperAddress','');
-  if(isFld('shipper.shipperName'))h+=lI(isZh?'姓名':'Name',d.shipperName,'shipperName','');
-  if(isFld('shipper.shipperPhone'))h+=lI(isZh?'电话':'Phone',d.shipperPhone,'shipperPhone','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'收货人':'Consignee','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  if(isFld('consignee.consigneeCompany'))h+=lI(isZh?'公司':'Company',d.consigneeCompany,'consigneeCompany','');
-  if(isFld('consignee.consigneeAddress'))h+=lI(isZh?'地址':'Address',d.consigneeAddress,'consigneeAddress','');
-  if(isFld('consignee.consigneeName'))h+=lI(isZh?'姓名':'Name',d.consigneeName,'consigneeName','');
-  if(isFld('consignee.consigneePhone'))h+=lI(isZh?'电话':'Phone',d.consigneePhone,'consigneePhone','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'装运信息':'Shipment Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  if(isFld('shipping.invoiceNo'))h+=lI(isZh?'发票号':'Invoice No.',d.invoiceNo,'invoiceNo','');
-  if(isFld('shipping.poNo'))h+=lI(isZh?'订单号':'PO No.',d.poNo,'poNo','');
-  if(isFld('shipping.dateOfExport'))h+=lID(isZh?'出口日期':'Date of Export',d.dateOfExport,'dateOfExport');
-  if(isFld('shipping.waybillNo'))h+=lI(isZh?'运单号':'Waybill No.',d.waybillNo,'waybillNo','');
-  if(isFld('shipping.vessel'))h+=lI(isZh?'船名':'Vessel',d.vessel,'vessel','');
-  if(isFld('shipping.portOfLoading'))h+=lI(isZh?'装货港':'Port of Loading',d.portOfLoading,'portOfLoading','');
-  if(isFld('shipping.portOfDischarge'))h+=lI(isZh?'卸货港':'Port of Discharge',d.portOfDischarge,'portOfDischarge','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'货品明细':'Goods Details','')+'</h3>';
-  h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-  h+='<p style="font-size:13px;color:var(--text-muted);">'+(isZh?'逐项添加货品。':'Add items.')+'</p>';
-  h+='<button class="btn btn-success btn-sm" onclick="window._plAddItem()">'+tr.addItem+'</button></div>';
-  var formItemCols=[
-    {key:'items.marks',field:'marks',label:'MARKS',labelCn:'唛头',type:'text'},
-    {key:'items.noOfPkgs',field:'noOfPkgs',label:'NO.PKGS',labelCn:'件数',type:'text'},
-    {key:'items.typeOfPackaging',field:'typeOfPackaging',label:'PACKAGING',labelCn:'包装类型',type:'text'},
-    {key:'items.description',field:'description',label:'DESCRIPTION',labelCn:'描述',type:'textarea'},
-    {key:'items.qty',field:'qty',label:'QTY',labelCn:'数量',type:'number'},
-    {key:'items.unitOfMeasure',field:'unitOfMeasure',label:'UNIT',labelCn:'单位',type:'text'},
-    {key:'items.netWeight',field:'netWeight',label:'N.W.',labelCn:'净重(kg)',type:'number'},
-    {key:'items.grossWeight',field:'grossWeight',label:'G.W.',labelCn:'毛重(kg)',type:'number'},
-    {key:'items.measurement',field:'measurement',label:'MEAS.',labelCn:'体积',type:'text'}
-  ];
-  var fVisCols=formItemCols.filter(function(c){return isFld(c.key);});
-  h+='<div class="items-table-container"><table class="items-table"><thead><tr><th>#</th>';
-  fVisCols.forEach(function(c){h+='<th>'+(isZh?c.labelCn:c.label)+'</th>';});
-  h+='<th>'+(isZh?'操作':'Action')+'</th></tr></thead><tbody>';
-  d.items.forEach(function(it,idx){
-    h+='<tr><td class="row-number">'+(idx+1)+'</td>';
-    fVisCols.forEach(function(c){
-      var val=it[c.field]||'';
-      if(c.type==='textarea'){
-        h+='<td class="description-cell"><textarea class="input-field input-field-sm" rows="2" onchange="window._plItem('+idx+',\''+c.field+'\',this.value)">'+esc(val)+'</textarea></td>';
-      }else if(c.type==='number'){
-        h+='<td><input class="input-field input-field-xs '+(c.field==='netWeight'||c.field==='grossWeight'?'text-right':'text-center')+'" type="number" min="0" '+(c.field==='netWeight'||c.field==='grossWeight'?'step="0.01"':'')+' value="'+esc(val)+'" onchange="window._plItem('+idx+',\''+c.field+'\',this.value)"></td>';
-      }else{
-        h+='<td><input class="input-field input-field-xs '+(c.field==='noOfPkgs'?'text-center':'')+'" value="'+esc(val)+'" onchange="window._plItem('+idx+',\''+c.field+'\',this.value)"></td>';
-      }
-    });
-    h+='<td class="actions"><button class="btn btn-danger" onclick="window._plRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
-  });
-  h+='</tbody></table></div>';
-  h+=plTotalsHtml()+'</div>';
-  if(isFld('remarks.text')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'备注':'Remarks','')+'</h3>';
-    h+='<textarea class="input-field" rows="3" style="width:100%;" onchange="window._plSet(\'remarks\',this.value)">'+esc(d.remarks||'')+'</textarea></div>';
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
   }
-  if(isFld('signature.name')||isFld('signature.title')||isFld('signature.date')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'签名':'Signature','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-    if(isFld('signature.name'))h+=lI(isZh?'签名':'Signature Name',d.signatureName,'signatureName','');
-    if(isFld('signature.title'))h+=lI(isZh?'职务':'Title',d.signatureTitle,'signatureTitle','');
-    if(isFld('signature.date'))h+=lID(isZh?'日期':'Date',d.signatureDate,'signatureDate');
-    h+='</div></div>';
-  }
-  document.getElementById('form-container').innerHTML=h;
 }
+
 function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(en,zh){return isZh2?zh:en;}

@@ -3,7 +3,7 @@
 // 具体画成什么样由 doc-engine.js 负责。
 //
 // 字段名（field）必须和 data 里的键、以及页面原有的 onchange setter 完全一致，
-// 否则 ?engine=1 下保存的会是一份新数据，模板系统也会对不上。
+// 否则引擎下保存的会是一份新数据，模板系统也会对不上。
 (function () {
   if (!window.DOC_ENGINE) { console.warn('[TRADE_doc] doc-engine.js 未加载，schema 被忽略'); return; }
 

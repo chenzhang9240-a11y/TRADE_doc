@@ -108,8 +108,9 @@ function renderForm(){
   document.getElementById('btn-preview-lang').onclick=function(){previewLang=previewLang==='en'?'zh':'en';renderPreview();};document.getElementById('btn-print').onclick=function(){window._exportPdf();};
   var excelBtn=document.getElementById('btn-excel');if(excelBtn){excelBtn.textContent=tr.exportExcel;excelBtn.onclick=function(){doExportExcel(DT,data);};}
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
-  // ===== 统一引擎（阶段 E 转正：默认走引擎，?legacy=1 回旧实现）=====
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
+
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: data, isZh: isZh, isFld: function () { return true; }, tr: tr,
       setter: 'window._sliSet'
@@ -119,164 +120,13 @@ function renderForm(){
       return;
     }
   }
-  var h='';
-  // Shared: Client Info
-  h+='<div class="section-card"><h3>'+fB(isZh?'委托人信息':'Client Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'委托人名称':'Client Name',d.clientName,'clientName','');h+=lI(isZh?'联系人':'Contact',d.clientContact,'clientContact','');
-  h+=lI(isZh?'电话':'Phone',d.clientPhone,'clientPhone','');h+=lI(isZh?'邮箱':'Email',d.clientEmail,'clientEmail','');
-  h+='<div style="grid-column:1/-1;"><div class="form-label">'+(isZh?'地址':'Address')+'</div><textarea class="input-field" rows="2" onchange="window._sliSet(\'clientAddress\',this.value)">'+esc(d.clientAddress)+'</textarea></div>';
-  h+='</div></div>';
-  // Shared: Shipper
-  h+='<div class="section-card"><h3>'+fB(isZh?'发货人':'Shipper','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'名称':'Name',d.shipperName,'shipperName','');h+=lI(isZh?'电话':'Phone',d.shipperPhone,'shipperPhone','');
-  h+=lI(isZh?'邮箱':'Email',d.shipperEmail,'shipperEmail','');h+=lI(isZh?'税号':'Tax ID',d.shipperTaxId,'shipperTaxId','');
-  h+='<div style="grid-column:1/-1;"><div class="form-label">'+(isZh?'地址':'Address')+'</div><textarea class="input-field" rows="2" onchange="window._sliSet(\'shipperAddress\',this.value)">'+esc(d.shipperAddress)+'</textarea></div>';
-  h+='</div></div>';
-  // Shared: Consignee
-  h+='<div class="section-card"><h3>'+fB(isZh?'收货人':'Consignee','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'公司名称':'Company Name',d.consigneeCompany,'consigneeCompany','');h+=lI(isZh?'联系人':'Contact',d.consigneeContact,'consigneeContact','');
-  h+=lI(isZh?'电话':'Phone',d.consigneePhone,'consigneePhone','');h+=lI(isZh?'邮箱':'Email',d.consigneeEmail,'consigneeEmail','');
-  h+=lI(isZh?'税号':'Tax ID',d.consigneeTaxId,'consigneeTaxId','');
-  h+='<div style="grid-column:1/-1;"><div class="form-label">'+(isZh?'地址':'Address')+'</div><textarea class="input-field" rows="2" onchange="window._sliSet(\'consigneeAddress\',this.value)">'+esc(d.consigneeAddress)+'</textarea></div>';
-  h+='</div></div>';
-  // Shared: Notify Party
-  h+='<div class="section-card"><h3>'+fB(isZh?'通知方':'Notify Party','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'公司名称':'Company Name',d.notifyPartyCompany,'notifyPartyCompany','');h+=lI(isZh?'联系人':'Contact',d.notifyPartyContact,'notifyPartyContact','');
-  h+=lI(isZh?'电话':'Phone',d.notifyPartyPhone,'notifyPartyPhone','');h+=lI(isZh?'邮箱':'Email',d.notifyPartyEmail,'notifyPartyEmail','');
-  h+=lI(isZh?'税号':'Tax ID',d.notifyPartyTaxId,'notifyPartyTaxId','');
-  h+='<div style="grid-column:1/-1;"><div class="form-label">'+(isZh?'地址':'Address')+'</div><textarea class="input-field" rows="2" onchange="window._sliSet(\'notifyPartyAddress\',this.value)">'+esc(d.notifyPartyAddress)+'</textarea></div>';
-  h+='</div></div>';
-  // Transport Mode Tab Bar
-  h+='<div class="section-card"><h3>'+fB(isZh?'运输模式与详情':'Transport Mode & Details','')+'</h3>';
-  h+='<div class="sli-tabs" style="display:flex;border-bottom:1px solid #e4e9f0;background:#f8faff;border-radius:8px 8px 0 0;">';
-  TAB_KEYS.forEach(function(key){
-    var act=(d.activeTab===key);
-    h+='<button class="sli-tab-btn'+(act?' active':'')+'" onclick="window._sliSwitchTab(\''+key+'\')" style="padding:10px 20px;font-size:14px;cursor:pointer;border:none;background:'+(act?'#fff':'transparent')+';border-bottom:2px solid '+(act?'#0066cc':'transparent')+';color:'+(act?'#002b5e':'#445566')+';font-weight:'+(act?'600':'400')+';margin-bottom:-1px;">'+TAB_ICONS[key]+' '+(isZh?TAB_NAMES[key].zh:TAB_NAMES[key].en)+'</button>';
-  });
-  h+='</div>';
-  // Mode-specific content
-  var mode=d.activeTab||'sea';
-  if(mode==='sea'){
-    var sd=d.sea;
-    // SEA: Forwarder & Shipment
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'货代与运输':'Forwarder & Shipment','')+'</h4>';
-    h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    h+=lIS(isZh?'装货港':'Port of Loading',sd.portOfLoading,'portOfLoading');h+=lIS(isZh?'卸货港':'Port of Discharge',sd.portOfDischarge,'portOfDischarge');
-    h+=lIS(isZh?'交货地':'Place of Delivery',sd.placeOfDelivery,'placeOfDelivery');
-    h+=lIDS(isZh?'预计开船日':'Est. Sailing Date',sd.estSailingDate,'estSailingDate');h+=lIS(isZh?'船名航次':'Vessel/Voyage',sd.vessel,'vessel');
-    h+='<div><div class="form-label">'+(isZh?'贸易条款':'Trade Terms')+'</div><select class="input-field" onchange="window._sliSetSea(\'tradeTerms\',this.value)"><option value="FOB"'+(sd.tradeTerms==='FOB'?' selected':'')+'>FOB</option><option value="CIF"'+(sd.tradeTerms==='CIF'?' selected':'')+'>CIF</option><option value="CFR"'+(sd.tradeTerms==='CFR'?' selected':'')+'>CFR</option><option value="EXW"'+(sd.tradeTerms==='EXW'?' selected':'')+'>EXW</option><option value="DAP"'+(sd.tradeTerms==='DAP'?' selected':'')+'>DAP</option></select></div>';
-    h+='<div><div class="form-label">'+(isZh?'是否直航':'Direct Voyage')+'</div><select class="input-field" onchange="window._sliSetSea(\'directVoyage\',this.value)"><option value="Y"'+(sd.directVoyage==='Y'?' selected':'')+'>Yes</option><option value="N"'+(sd.directVoyage==='N'?' selected':'')+'>No</option></select></div>';
-    h+=lIS(isZh?'免用箱要求':'Free Demurrage',sd.freeDemurrage,'freeDemurrage');
-    h+='<div><div class="form-label">'+(isZh?'出货方式':'Shipment Mode')+'</div><select class="input-field" onchange="window._sliSetSea(\'shipmentMode\',this.value)"><option value="FCL"'+(sd.shipmentMode==='FCL'?' selected':'')+'>FCL (整柜)</option><option value="LCL"'+(sd.shipmentMode==='LCL'?' selected':'')+'>LCL (拼箱)</option></select></div>';
-    h+=lIS(isZh?'柜型柜量':'Container Info',sd.containerInfo,'containerInfo');
-    h+='<div><div class="form-label">'+(isZh?'提单类型':'B/L Type')+'</div><select class="input-field" onchange="window._sliSetSea(\'blType\',this.value)"><option value="Original"'+(sd.blType==='Original'?' selected':'')+'>Original</option><option value="Telex Release"'+(sd.blType==='Telex Release'?' selected':'')+'>Telex Release</option><option value="Sea Waybill"'+(sd.blType==='Sea Waybill'?' selected':'')+'>Sea Waybill</option></select></div>';
-    h+=lIS(isZh?'付款条款':'Payment Terms',d.paymentTerms,'paymentTerms');h+='</div></div>';
-    // SEA: Insurance & Instructions
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'保险与指示':'Insurance & Instructions','')+'</h4>';
-    h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    h+='<div><div class="form-label">'+(isZh?'需要保险':'Insurance Required')+'</div><select class="input-field" onchange="window._sliSetSea(\'insuranceRequired\',this.value===\'true\')"><option value="true"'+(sd.insuranceRequired?' selected':'')+'>'+(isZh?'是':'Yes')+'</option><option value="false"'+(!sd.insuranceRequired?' selected':'')+'>'+(isZh?'否':'No')+'</option></select></div>';
-    h+=lIS(isZh?'保险金额':'Insurance Value',sd.insuranceValue,'insuranceValue');
-    h+='</div>';
-    h+='<div style="margin-top:12px;"><div class="form-label">'+(isZh?'特殊指示':'Special Instructions')+'</div><textarea class="input-field" rows="3" onchange="window._sliSet(\'specialInstructions\',this.value)">'+esc(d.specialInstructions)+'</textarea></div></div>';
-    // SEA: Goods Description
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'货品描述':'Goods Description','')+'</h4>';
-    h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-    h+='<p style="font-size:13px;color:var(--text-muted);">'+(isZh?'逐项添加货品。':'Add items.')+'</p>';
-    h+='<button class="btn btn-success btn-sm" onclick="window._sliAddItem(\'sea\')">'+tr.addItem+'</button></div>';
-    h+='<div class="items-table-container"><table class="items-table"><thead><tr>';
-    ['#',isZh?'唛头':'MARKS',isZh?'描述':'DESCRIPTION',isZh?'HS编码':'HS Code',isZh?'件数':'QTY',isZh?'单位':'UOM',isZh?'重量(KG)':'Weight',isZh?'体积(CBM)':'Volume',isZh?'货值':'Value',isZh?'操作':'Action'].forEach(function(th){h+='<th>'+th+'</th>';});
-    h+='</tr></thead><tbody>';
-    (sd.items||[]).forEach(function(it,idx){
-      h+='<tr><td class="row-number">'+(idx+1)+'</td>';
-      h+='<td><input class="input-field input-field-xs" value="'+esc(it.marks)+'" onchange="window._sliItem(\'sea\','+idx+',\'marks\',this.value)"></td>';
-      h+='<td class="description-cell"><textarea class="input-field input-field-sm" rows="2" onchange="window._sliItem(\'sea\','+idx+',\'description\',this.value)">'+esc(it.description)+'</textarea></td>';
-      h+='<td><input class="input-field input-field-xs" value="'+esc(it.hsCode)+'" onchange="window._sliItem(\'sea\','+idx+',\'hsCode\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.quantity)+'" onchange="window._sliItem(\'sea\','+idx+',\'quantity\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.unitOfMeasure)+'" onchange="window._sliItem(\'sea\','+idx+',\'unitOfMeasure\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.weight)+'" onchange="window._sliItem(\'sea\','+idx+',\'weight\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.volume)+'" onchange="window._sliItem(\'sea\','+idx+',\'volume\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.value)+'" onchange="window._sliItem(\'sea\','+idx+',\'value\',this.value)"></td>';
-      h+='<td class="actions"><button class="btn btn-danger" onclick="window._sliRemoveItem(\'sea\','+idx+')" '+(sd.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
-    });
-    h+='</tbody></table></div></div>';
-    // SEA: Totals（全部由明细自动汇总，不再提供手填输入）
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'汇总':'Totals','')+'</h4>';
-    h+=totalsSummaryHtml([
-      {label:(isZh?'总货值':'Total Value'),value:sd.totalValue},
-      {label:(isZh?'总重量':'Total Weight'),value:sd.totalWeight},
-      {label:(isZh?'总体积':'Total Volume'),value:sd.totalVolume},
-      {label:(isZh?'总数量':'Total Qty'),value:sd.totalPkgs}
-    ]);
-    h+='</div>';
-  } else if(mode==='air'){
-    var ad=d.air;
-    // AIR: Forwarder & Shipment
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'空运货代与运输':'Air Forwarder & Shipment','')+'</h4>';
-    h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    h+=lIA(isZh?'起运机场':'POL (Airport)',ad.pol,'pol');h+=lIA(isZh?'目的机场':'POD (Airport)',ad.pod,'pod');
-    h+=lIA(isZh?'交货地':'Place of Delivery',ad.placeOfDelivery,'placeOfDelivery');
-    h+=lIDA(isZh?'预计发运日期':'ETD',ad.etd,'etd');
-    h+=lIA(isZh?'航空公司':'Airline',ad.airline,'airline');h+=lIA(isZh?'航班号':'Flight No.',ad.flightNo,'flightNo');
-    h+=lIA(isZh?'主分单':'Master/House',ad.masterHouse,'masterHouse');
-    h+=lIA(isZh?'随机文件':'Accompanying Docs',ad.randomDocs,'randomDocs');
-    h+='<div><div class="form-label">'+(isZh?'贸易条款':'Trade Terms')+'</div><select class="input-field" onchange="window._sliSetAir(\'tradeTerms\',this.value)"><option value="FOB"'+(ad.tradeTerms==='FOB'?' selected':'')+'>FOB</option><option value="CIF"'+(ad.tradeTerms==='CIF'?' selected':'')+'>CIF</option><option value="CFR"'+(ad.tradeTerms==='CFR'?' selected':'')+'>CFR</option><option value="EXW"'+(ad.tradeTerms==='EXW'?' selected':'')+'>EXW</option><option value="DAP"'+(ad.tradeTerms==='DAP'?' selected':'')+'>DAP</option></select></div>';
-    h+='</div></div>';
-    // AIR: Insurance & Instructions
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'空运保险与指示':'Air Insurance & Instructions','')+'</h4>';
-    h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    h+='<div><div class="form-label">'+(isZh?'需要保险':'Insurance Required')+'</div><select class="input-field" onchange="window._sliSetAir(\'insuranceRequired\',this.value===\'true\')"><option value="true"'+(ad.insuranceRequired?' selected':'')+'>'+(isZh?'是':'Yes')+'</option><option value="false"'+(!ad.insuranceRequired?' selected':'')+'>'+(isZh?'否':'No')+'</option></select></div>';
-    h+=lIA(isZh?'保险金额':'Insurance Value',ad.insuranceValue,'insuranceValue');
-    h+='<div><div class="form-label">'+(isZh?'货币':'Currency')+'</div><select class="input-field" onchange="window._sliSetAir(\'currency\',this.value);_sliCalcTotals();renderForm()"><option value="USD"'+(ad.currency==='USD'?' selected':'')+'>USD</option><option value="CNY"'+(ad.currency==='CNY'?' selected':'')+'>CNY</option><option value="EUR"'+(ad.currency==='EUR'?' selected':'')+'>EUR</option><option value="GBP"'+(ad.currency==='GBP'?' selected':'')+'>GBP</option><option value="JPY"'+(ad.currency==='JPY'?' selected':'')+'>JPY</option><option value="HKD"'+(ad.currency==='HKD'?' selected':'')+'>HKD</option></select></div>';
-    h+='<div><div class="form-label">'+(isZh?'是否带电':'Has Battery')+'</div><select class="input-field" onchange="window._sliSetAir(\'hasBattery\',this.value===\'true\')"><option value="true"'+(ad.hasBattery?' selected':'')+'>'+(isZh?'是':'Yes')+'</option><option value="false"'+(!ad.hasBattery?' selected':'')+'>'+(isZh?'否':'No')+'</option></select></div>';
-    h+='<div><div class="form-label">'+(isZh?'是否含磁':'Has Magnet')+'</div><select class="input-field" onchange="window._sliSetAir(\'hasMagnet\',this.value===\'true\')"><option value="true"'+(ad.hasMagnet?' selected':'')+'>'+(isZh?'是':'Yes')+'</option><option value="false"'+(!ad.hasMagnet?' selected':'')+'>'+(isZh?'否':'No')+'</option></select></div>';
-    h+='<div><div class="form-label">'+(isZh?'是否含液体/气体':'Has Liquid/Gas')+'</div><select class="input-field" onchange="window._sliSetAir(\'hasLiquidGas\',this.value===\'true\')"><option value="true"'+(ad.hasLiquidGas?' selected':'')+'>'+(isZh?'是':'Yes')+'</option><option value="false"'+(!ad.hasLiquidGas?' selected':'')+'>'+(isZh?'否':'No')+'</option></select></div>';
-    h+='</div>';
-    h+='<div style="margin-top:12px;"><div class="form-label">'+(isZh?'特殊指示':'Special Instructions')+'</div><textarea class="input-field" rows="3" onchange="window._sliSet(\'specialInstructions\',this.value)">'+esc(d.specialInstructions)+'</textarea></div></div>';
-    // AIR: Cargo Description
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'空运货品描述':'Cargo Description','')+'</h4>';
-    h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-    h+='<p style="font-size:13px;color:var(--text-muted);">'+(isZh?'逐项添加货品（长宽高自动计算体积）。':'Add items (auto-calc volume from L/W/H).')+'</p>';
-    h+='<button class="btn btn-success btn-sm" onclick="window._sliAddItem(\'air\')">'+tr.addItem+'</button></div>';
-    h+='<div class="items-table-container"><table class="items-table"><thead><tr>';
-    ['#',isZh?'唛头':'MARKS',isZh?'描述':'DESCRIPTION',isZh?'HS编码':'HS Code',isZh?'件数':'QTY',isZh?'单位':'UOM',isZh?'重量(KG)':'Weight',isZh?'长(mm)':'L',isZh?'宽(mm)':'W',isZh?'高(mm)':'H',isZh?'体积(CBM)':'Volume',isZh?'货值':'Value',isZh?'操作':'Action'].forEach(function(th){h+='<th>'+th+'</th>';});
-    h+='</tr></thead><tbody>';
-    (ad.items||[]).forEach(function(it,idx){
-      h+='<tr><td class="row-number">'+(idx+1)+'</td>';
-      h+='<td><input class="input-field input-field-xs" value="'+esc(it.marks)+'" onchange="window._sliItem(\'air\','+idx+',\'marks\',this.value)"></td>';
-      h+='<td class="description-cell"><textarea class="input-field input-field-sm" rows="2" onchange="window._sliItem(\'air\','+idx+',\'description\',this.value)">'+esc(it.description)+'</textarea></td>';
-      h+='<td><input class="input-field input-field-xs" value="'+esc(it.hsCode)+'" onchange="window._sliItem(\'air\','+idx+',\'hsCode\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.quantity)+'" onchange="window._sliItem(\'air\','+idx+',\'quantity\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.unitOfMeasure)+'" onchange="window._sliItem(\'air\','+idx+',\'unitOfMeasure\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.weight)+'" onchange="window._sliItem(\'air\','+idx+',\'weight\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.length)+'" onchange="window._sliItem(\'air\','+idx+',\'length\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.width)+'" onchange="window._sliItem(\'air\','+idx+',\'width\',this.value)"></td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.height)+'" onchange="window._sliItem(\'air\','+idx+',\'height\',this.value)"></td>';
-      h+='<td class="text-center" style="font-weight:500;font-size:12px;">'+esc(it.volume)+'</td>';
-      h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.value)+'" onchange="window._sliItem(\'air\','+idx+',\'value\',this.value)"></td>';
-      h+='<td class="actions"><button class="btn btn-danger" onclick="window._sliRemoveItem(\'air\','+idx+')" '+(ad.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
-    });
-    h+='</tbody></table></div></div>';
-    // AIR: Totals（全部由明细自动汇总，不再提供手填输入）
-    h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'空运汇总':'Air Totals','')+'</h4>';
-    h+=totalsSummaryHtml([
-      {label:(isZh?'总数量':'Total Qty'),value:ad.totalPkgs},
-      {label:(isZh?'总毛重':'Gross Weight'),value:ad.totalGrossWeight},
-      {label:(isZh?'总体积':'Total Volume'),value:ad.totalVolume},
-      {label:(isZh?'总货值':'Total Value'),value:ad.totalValue},
-      {label:(isZh?'体积重(kg)':'Vol Wt'),value:ad.volumeWeight},
-      {label:(isZh?'计费重(kg)':'Chg Wt'),value:ad.chargeableWeight}
-    ]);
-    h+='</div>';
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
   }
-  // Signature (shared)
-  h+='<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'+fB(isZh?'签署':'Signature','')+'</h4>';
-  h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'发货人签名':'Shipper Signature',d.shipperSignature,'shipperSignature','');
-  h+=lID(isZh?'签名日期':'Signature Date',d.signatureDate,'signatureDate');
-  h+='</div></div>';
-  h+='</div>';
-  document.getElementById('form-container').innerHTML=h;
 }
+
 function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(e,z){return isZh2?z:e;}

@@ -222,9 +222,9 @@ function renderForm(){
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
   renderTmplBar();
   var h='';
-  // ===== 统一引擎试点（?engine=1）=====
-  // 只接管表单。预览/导出仍走下面的原代码。
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
+
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: d, isZh: isZh, isFld: isFld, tr: tr,
       titleFn: fB,
@@ -240,120 +240,13 @@ function renderForm(){
       return;
     }
   }
-  // Seller Info
-  if(isFld('seller.sellerCompany')||isFld('seller.sellerAddress')||isFld('seller.sellerName')||isFld('seller.sellerPhone')||isFld('seller.sellerEmail')||isFld('seller.sellerTaxId')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'卖方信息':'Seller Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-    if(isFldR('seller.sellerCompany'))h+=lI(isZh?'公司':'Company',d.sellerCompany,'sellerCompany','');else if(isFld('seller.sellerCompany'))h+=lI(isZh?'公司':'Company',d.sellerCompany,'sellerCompany','');
-    if(isFldR('seller.sellerAddress'))h+=lI(isZh?'地址':'Address',d.sellerAddress,'sellerAddress','');else if(isFld('seller.sellerAddress'))h+=lI(isZh?'地址':'Address',d.sellerAddress,'sellerAddress','');
-    if(isFld('seller.sellerName'))h+=lI(isZh?'姓名':'Name',d.sellerName,'sellerName','');
-    if(isFld('seller.sellerPhone'))h+=lI(isZh?'电话':'Phone',d.sellerPhone,'sellerPhone','');
-    if(isFld('seller.sellerEmail'))h+=lI(isZh?'邮箱':'Email',d.sellerEmail,'sellerEmail','');
-    if(isFld('seller.sellerTaxId'))h+=lI(isZh?'税号':'Tax ID',d.sellerTaxId,'sellerTaxId','');
-    h+='</div></div>';
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
   }
-  // Buyer Info
-  if(isFld('buyer.buyerCompany')||isFld('buyer.buyerAddress')||isFld('buyer.buyerName')||isFld('buyer.buyerPhone')||isFld('buyer.buyerEmail')||isFld('buyer.buyerTaxId')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'买方信息':'Buyer Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-    if(isFldR('buyer.buyerCompany'))h+=lI(isZh?'公司':'Company',d.buyerCompany,'buyerCompany','');else if(isFld('buyer.buyerCompany'))h+=lI(isZh?'公司':'Company',d.buyerCompany,'buyerCompany','');
-    if(isFldR('buyer.buyerAddress'))h+=lI(isZh?'地址':'Address',d.buyerAddress,'buyerAddress','');else if(isFld('buyer.buyerAddress'))h+=lI(isZh?'地址':'Address',d.buyerAddress,'buyerAddress','');
-    if(isFld('buyer.buyerName'))h+=lI(isZh?'姓名':'Name',d.buyerName,'buyerName','');
-    if(isFld('buyer.buyerPhone'))h+=lI(isZh?'电话':'Phone',d.buyerPhone,'buyerPhone','');
-    if(isFld('buyer.buyerEmail'))h+=lI(isZh?'邮箱':'Email',d.buyerEmail,'buyerEmail','');
-    if(isFld('buyer.buyerTaxId'))h+=lI(isZh?'税号':'Tax ID',d.buyerTaxId,'buyerTaxId','');
-    h+='</div></div>';
-  }
-  // Contract Info
-  if(isFld('contract.contractNo')||isFld('contract.dateOfSigning')||isFld('contract.placeOfSigning')||isFld('contract.currency')||isFld('contract.paymentTerms')||isFld('contract.deliveryTerms')||isFld('contract.shipmentDate')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'合同信息':'Contract Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    if(isFldR('contract.contractNo'))h+=lI(isZh?'合同号':'Contract No.',d.contractNo,'contractNo','');else if(isFld('contract.contractNo'))h+=lI(isZh?'合同号':'Contract No.',d.contractNo,'contractNo','');
-    if(isFldR('contract.dateOfSigning'))h+=lID(isZh?'签署日期':'Date of Signing',d.dateOfSigning,'dateOfSigning');else if(isFld('contract.dateOfSigning'))h+=lID(isZh?'签署日期':'Date of Signing',d.dateOfSigning,'dateOfSigning');
-    if(isFldR('contract.placeOfSigning'))h+=lI(isZh?'签署地':'Place of Signing',d.placeOfSigning,'placeOfSigning','');else if(isFld('contract.placeOfSigning'))h+=lI(isZh?'签署地':'Place of Signing',d.placeOfSigning,'placeOfSigning','');
-    if(isFldR('contract.currency'))h+=lI(isZh?'货币':'Currency',d.currency,'currency','');else if(isFld('contract.currency'))h+=lI(isZh?'货币':'Currency',d.currency,'currency','');
-    if(isFld('contract.paymentTerms'))h+=lI(isZh?'付款条款':'Payment Terms',d.paymentTerms,'paymentTerms','');
-    if(isFldR('contract.deliveryTerms'))h+=lI(isZh?'交货条款':'Delivery Terms',d.deliveryTerms,'deliveryTerms','');else if(isFld('contract.deliveryTerms'))h+=lI(isZh?'交货条款':'Delivery Terms',d.deliveryTerms,'deliveryTerms','');
-    if(isFld('contract.shipmentDate'))h+=lID(isZh?'装船日期':'Shipment Date',d.shipmentDate,'shipmentDate');
-    h+='</div></div>';
-  }
-  // Shipping Terms
-  if(isFld('shipping.packagingType')||isFld('shipping.shipmentTime')||isFld('shipping.portOfLoading')||isFld('shipping.portOfDischarge')||isFld('shipping.partialTransshipment')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'装运条款':'Shipping Terms','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    if(isFldR('shipping.packagingType'))h+=lI(isZh?'包装种类':'Packaging Type',d.packagingType,'packagingType','');else if(isFld('shipping.packagingType'))h+=lI(isZh?'包装种类':'Packaging Type',d.packagingType,'packagingType','');
-    if(isFldR('shipping.shipmentTime'))h+=lI(isZh?'装运时间':'Time of Shipment',d.shipmentTime,'shipmentTime','');else if(isFld('shipping.shipmentTime'))h+=lI(isZh?'装运时间':'Time of Shipment',d.shipmentTime,'shipmentTime','');
-    if(isFldR('shipping.portOfLoading'))h+=lI(isZh?'装货港':'Port of Loading',d.portOfLoading,'portOfLoading','');else if(isFld('shipping.portOfLoading'))h+=lI(isZh?'装货港':'Port of Loading',d.portOfLoading,'portOfLoading','');
-    if(isFldR('shipping.portOfDischarge'))h+=lI(isZh?'卸货港':'Port of Discharge',d.portOfDischarge,'portOfDischarge','');else if(isFld('shipping.portOfDischarge'))h+=lI(isZh?'卸货港':'Port of Discharge',d.portOfDischarge,'portOfDischarge','');
-    h+='</div>';
-    if(isFld('shipping.partialTransshipment'))h+='<div style="margin-top:12px;"><div class="form-label">'+(isZh?'分批与转船条款':'Partial Shipment & Transshipment')+'</div><input class="input-field" value="'+esc(d.partialTransshipment)+'" onchange="window._tcSet(\'partialTransshipment\',this.value)"></div>';
-    h+='</div>';
-  }
-  // Items
-  if(isFld('items.itemNo')||isFld('items.description')||isFld('items.qty')||isFld('items.unitOfMeasure')||isFld('items.unitPrice')||isFld('items.totalAmount')){
-    var itemCols=[
-      {key:'items.itemNo',field:'itemNo',label:isZh?'项号':'Item No.',width:'8%'},
-      {key:'items.description',field:'description',label:isZh?'描述':'DESCRIPTION',width:'22%'},
-      {key:'items.specification',field:'specification',label:isZh?'规格':'Specification',width:'10%'},
-      {key:'items.qty',field:'qty',label:isZh?'数量':'QTY',width:'7%'},
-      {key:'items.unitOfMeasure',field:'unitOfMeasure',label:isZh?'单位':'UNIT',width:'7%'},
-      {key:'items.unitPrice',field:'unitPrice',label:isZh?'单价':'Unit Price',width:'9%'},
-      {key:'items.totalAmount',field:'totalAmount',label:isZh?'金额':'Total Amount',width:'9%'}
-    ];
-    var visCols=itemCols.filter(function(c){return isFld(c.key);});
-    h+='<div class="section-card"><h3>'+fB(isZh?'商品明细':'Goods Details','')+'</h3>';
-    h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-    h+='<p style="font-size:13px;color:var(--text-muted);">'+(isZh?'逐项添加商品。':'Add items.')+'</p>';
-    h+='<button class="btn btn-success btn-sm" onclick="window._tcAddItem()">'+tr.addItem+'</button></div>';
-    h+='<div class="items-table-container"><table class="items-table"><thead><tr><th style="width:36px;">#</th>';
-    visCols.forEach(function(c){h+='<th style="width:'+c.width+';">'+c.label+'</th>';});
-    h+='<th style="width:36px;">'+(isZh?'操作':'')+'</th></tr></thead><tbody>';
-    d.items.forEach(function(it,idx){
-      h+='<tr><td class="row-number">'+(idx+1)+'</td>';
-      visCols.forEach(function(c){
-        if(c.field==='description')h+='<td class="description-cell"><textarea class="input-field input-field-sm" rows="2" onchange="window._tcItem('+idx+',\''+c.field+'\',this.value)">'+esc(it[c.field])+'</textarea></td>';
-        else if(c.field==='totalAmount')h+='<td><input class="input-field input-field-xs text-right" type="number" min="0" step="0.01" value="'+esc(it[c.field])+'" readonly style="background:var(--bg);"></td>';
-        else if(c.field==='qty'||c.field==='unitPrice')h+='<td><input class="input-field input-field-xs text-center" type="number" min="0" step="0.01" value="'+esc(it[c.field])+'" onchange="window._tcItem('+idx+',\''+c.field+'\',this.value)"></td>';
-        else h+='<td><input class="input-field input-field-xs" value="'+esc(it[c.field])+'" onchange="window._tcItem('+idx+',\''+c.field+'\',this.value)"></td>';
-      });
-      h+='<td class="actions"><button class="btn btn-danger" onclick="window._tcRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
-    });
-    h+='</tbody></table></div>';
-    if(isFld('totals.grandTotal')){
-      // 合计一律由明细自动汇总（autoCalcTC 已算好 data.totalAmount），不再提供手填输入
-      h+=totalsSummaryHtml([{label:(isZh?'总金额':'Total Amount'), value:data.totalAmount||''}]);
-    }
-    h+='</div>';
-  }
-  // Terms
-  if(isFld('terms.insuranceTerms')||isFld('terms.inspectionTerms')||isFld('terms.forceMajeure')||isFld('terms.arbitrationTerms')){
-    h+='<div class="section-card"><h3>'+fB(isZh?'商业条款':'Commercial Terms','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-    if(isFld('terms.insuranceTerms'))h+='<div><div class="form-label">'+(isZh?'保险条款':'Insurance Terms')+'</div><input class="input-field" value="'+esc(d.insuranceTerms)+'" onchange="window._tcSet(\'insuranceTerms\',this.value)"></div>';
-    if(isFld('terms.inspectionTerms'))h+='<div><div class="form-label">'+(isZh?'检验条款':'Inspection Terms')+'</div><input class="input-field" value="'+esc(d.inspectionTerms)+'" onchange="window._tcSet(\'inspectionTerms\',this.value)"></div>';
-    h+='</div>';
-    if(isFld('terms.forceMajeure'))h+='<div style="margin-top:12px;"><div class="form-label">'+(isZh?'不可抗力':'Force Majeure')+'</div><textarea class="input-field" rows="2" onchange="window._tcSet(\'forceMajeure\',this.value)">'+esc(d.forceMajeure)+'</textarea></div>';
-    if(isFld('terms.arbitrationTerms'))h+='<div style="margin-top:12px;"><div class="form-label">'+(isZh?'仲裁条款':'Arbitration Terms')+'</div><textarea class="input-field" rows="2" onchange="window._tcSet(\'arbitrationTerms\',this.value)">'+esc(d.arbitrationTerms)+'</textarea></div>';
-    h+='</div>';
-  }
-  // Penalty & Signatures
-  h+='<div class="section-card"><h3>'+fB(isZh?'违约条款与签署':'Penalty & Signatures','')+'</h3>';
-  if(isFld('penalty.clause'))h+='<div><div class="form-label">'+(isZh?'违约条款':'Penalty Clause')+'</div><textarea class="input-field" rows="2" onchange="window._tcSet(\'penaltyClause\',this.value)">'+esc(d.penaltyClause)+'</textarea></div>';
-  h+='<div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:20px;">';
-  if(isFld('sig.sellerName')||isFld('sig.sellerTitle')||isFld('sig.sellerDate')){
-    h+='<div><h4 style="font-size:14px;margin-bottom:8px;color:var(--text-secondary);">'+(isZh?'卖方签署':'Seller Signature')+'</h4>';
-    if(isFld('sig.sellerName'))h+=lI(isZh?'签名人':'Signatory',d.sellerSignatureName,'sellerSignatureName','');
-    if(isFld('sig.sellerTitle'))h+=lI(isZh?'职务':'Title',d.sellerSignatureTitle,'sellerSignatureTitle','');
-    if(isFld('sig.sellerDate'))h+=lID(isZh?'日期':'Date',d.sellerSignatureDate,'sellerSignatureDate');
-    h+='</div>';
-  }
-  if(isFld('sig.buyerName')||isFld('sig.buyerTitle')||isFld('sig.buyerDate')){
-    h+='<div><h4 style="font-size:14px;margin-bottom:8px;color:var(--text-secondary);">'+(isZh?'买方签署':'Buyer Signature')+'</h4>';
-    if(isFld('sig.buyerName'))h+=lI(isZh?'签名人':'Signatory',d.buyerSignatureName,'buyerSignatureName','');
-    if(isFld('sig.buyerTitle'))h+=lI(isZh?'职务':'Title',d.buyerSignatureTitle,'buyerSignatureTitle','');
-    if(isFld('sig.buyerDate'))h+=lID(isZh?'日期':'Date',d.buyerSignatureDate,'buyerSignatureDate');
-    h+='</div>';
-  }
-  h+='</div></div>';
-  document.getElementById('form-container').innerHTML=h;
 }
 
-// ===== renderPreview =====
 function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(en,zh){return isZh2?zh:en;}

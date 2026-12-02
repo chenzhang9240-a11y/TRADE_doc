@@ -114,10 +114,9 @@ function renderForm(){
   var excelBtn=document.getElementById('btn-excel');if(excelBtn){excelBtn.textContent=tr.exportExcel;excelBtn.onclick=function(){doExportExcel(DT,data);};}
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
   var h='';
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
 
-  // ===== 统一引擎试点（?engine=1）=====
-  // 只接管表单。预览/导出仍走下面的原代码。
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: d, isZh: isZh, tr: tr,
       isFld: (typeof isFld === 'function' ? isFld : function () { return true; }),
@@ -132,44 +131,13 @@ function renderForm(){
       return;
     }
   }
-  h+='<div class="section-card"><h3>'+fB(isZh?'保险信息':'Insurance Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'保单号':'Policy No.',d.policyNo,'policyNo','');h+=lI(isZh?'发票号':'Invoice No.',d.invoiceNo,'invoiceNo','');
-  h+=lI(isZh?'合同号':'Contract No.',d.contractNo,'contractNo','');h+=lID(isZh?'投保日期':'Date of Insurance',d.dateOfInsurance,'dateOfInsurance');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'投保人信息':'Insured Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'名称':'Name',d.insuredName,'insuredName','');h+=lI(isZh?'地址':'Address',d.insuredAddress,'insuredAddress','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'受益人信息':'Beneficiary Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'名称':'Name',d.beneficiaryName,'beneficiaryName','');h+=lI(isZh?'地址':'Address',d.beneficiaryAddress,'beneficiaryAddress','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'运输信息':'Voyage Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'起运地':'Voyage From',d.voyageFrom,'voyageFrom','');h+=lI(isZh?'目的地':'Voyage To',d.voyageTo,'voyageTo','');
-  h+=lI(isZh?'运输方式':'Means of Transport',d.meansOfTransport,'meansOfTransport','');h+=lI(isZh?'船名':'Vessel',d.vessel,'vessel','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'保险条款':'Insurance Terms','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'保险条件':'Insurance Conditions',d.insuranceConditions,'insuranceConditions','');h+=lI(isZh?'保险条款':'Insurance Clauses',d.insuranceClauses,'insuranceClauses','');
-  h+=lI(isZh?'货币':'Currency',d.currency,'currency','');h+=lI(isZh?'保险总金额':'Total Insured Amount',d.totalInsuredAmount,'totalInsuredAmount','');
-  h+=lI(isZh?'保费率':'Premium Rate (%)',d.premiumRate,'premiumRate','');h+=lI(isZh?'保费金额':'Premium Amount',d.premiumAmount,'premiumAmount','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'货品明细':'Goods Details','')+'</h3>';
-  h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-  h+='<p style="font-size:13px;color:var(--text-muted);">'+(isZh?'逐项添加货品。':'Add items.')+'</p>';
-  h+='<button class="btn btn-success btn-sm" onclick="window._ipAddItem()">'+tr.addItem+'</button></div>';
-  h+='<div class="items-table-container"><table class="items-table"><thead><tr>';
-  ['#',isZh?'唛头':'MARKS',isZh?'件数':'NO.PKGS',isZh?'描述':'DESCRIPTION',isZh?'HS编码':'HS Code',isZh?'数量':'QTY',isZh?'投保金额':'Insured Amt',isZh?'操作':'Action'].forEach(function(th){h+='<th>'+th+'</th>';});
-  h+='</tr></thead><tbody>';
-  d.items.forEach(function(it,idx){
-    h+='<tr><td class="row-number">'+(idx+1)+'</td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.marks)+'" onchange="window._ipItem('+idx+',\'marks\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.numberOfPkgs)+'" onchange="window._ipItem('+idx+',\'numberOfPkgs\',this.value)"></td>';
-    h+='<td class="description-cell"><textarea class="input-field input-field-sm" rows="2" onchange="window._ipItem('+idx+',\'description\',this.value)">'+esc(it.description)+'</textarea></td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.hsCode)+'" onchange="window._ipItem('+idx+',\'hsCode\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.quantity)+'" onchange="window._ipItem('+idx+',\'quantity\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-right" value="'+esc(it.insuredAmount)+'" onchange="window._ipItem('+idx+',\'insuredAmount\',this.value)"></td>';
-    h+='<td class="actions"><button class="btn btn-danger" onclick="window._ipRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
-  });
-  h+='</tbody></table></div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'声明与签发':'Declaration & Issue','')+'</h3>';
-  h+='<div><div class="form-label">'+(isZh?'声明内容':'Declaration')+'</div><textarea class="input-field" rows="2" onchange="window._ipSet(\'declaration\',this.value)">'+esc(d.declaration)+'</textarea></div>';
-  h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:12px;">';
-  h+=lI(isZh?'保险人名称':'Insurer Name',d.insurerName,'insurerName','');h+=lID(isZh?'签发日期':'Date',d.signatureDate,'signatureDate');h+='</div></div>';
-  document.getElementById('form-container').innerHTML=h;
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
+  }
 }
+
 function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(en,zh){return isZh2?zh:en;}

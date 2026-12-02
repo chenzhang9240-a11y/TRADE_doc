@@ -114,10 +114,9 @@ function renderForm(){
   var excelBtn=document.getElementById('btn-excel');if(excelBtn){excelBtn.textContent=tr.exportExcel;excelBtn.onclick=function(){doExportExcel(DT,data);};}
   var excelBtnP=document.getElementById('btn-excel-preview');if(excelBtnP){excelBtnP.textContent=tr.exportExcel;excelBtnP.onclick=function(){doExportExcel(DT,data);};}
   var h='';
+  // ===== 表单由统一引擎渲染（E3：旧 renderForm 已删除）=====
 
-  // ===== 统一引擎试点（?engine=1）=====
-  // 只接管表单。预览/导出仍走下面的原代码。
-  if (window.DOC_ENGINE && DOC_ENGINE.enabled() && DOC_ENGINE.has(DT)) {
+  if (window.DOC_ENGINE && DOC_ENGINE.has(DT)) {
     var engHtml = DOC_ENGINE.renderForm(DT, {
       data: d, isZh: isZh, tr: tr,
       isFld: (typeof isFld === 'function' ? isFld : function () { return true; }),
@@ -140,57 +139,13 @@ function renderForm(){
       return;
     }
   }
-  h+='<div class="section-card"><h3>'+fB(isZh?'申报人信息':'Declarant Info','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'名称':'Name',d.declarantName,'declarantName','');h+=lI(isZh?'申报代码':'Declarant Code',d.declarantCode,'declarantCode','');
-  h+=lI(isZh?'电话':'Phone',d.declarantPhone,'declarantPhone','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'买卖双方':'Shipper & Consignee','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));">';
-  h+=lI(isZh?'发货人':'Shipper',d.shipperName,'shipperName','');h+=lI(isZh?'收货人':'Consignee',d.consigneeName,'consigneeName','');
-  h+=lI(isZh?'贸易方式':'Trade Mode',d.tradeMode,'tradeMode','');h+=lI(isZh?'海关口岸':'Customs Port',d.customsPort,'customsPort','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'运输与合同':'Transport & Contract','')+'</h3><div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));">';
-  h+=lI(isZh?'合同号':'Contract No.',d.contractNo,'contractNo','');h+=lI(isZh?'发票号':'Invoice No.',d.invoiceNo,'invoiceNo','');
-  h+=lI(isZh?'提单号':'B/L No.',d.blNo,'blNo','');h+=lID(isZh?'申报日期':'Date of Declaration',d.dateOfDeclaration,'dateOfDeclaration');
-  h+=lID(isZh?'出口日期':'Date of Export',d.dateOfExport,'dateOfExport');h+=lI(isZh?'运输方式':'Transport Mode',d.transportMode,'transportMode','');
-  h+=lI(isZh?'船名':'Vessel',d.vessel,'vessel','');h+=lI(isZh?'货币':'Currency',d.currency,'currency','');
-  h+=lI(isZh?'付款条款':'Payment Terms',d.paymentTerms,'paymentTerms','');h+='</div></div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'商品明细':'Goods Details','')+'</h3>';
-  h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
-  h+='<p style="font-size:13px;color:var(--text-muted);">'+(isZh?'逐项添加商品。':'Add items.')+'</p>';
-  h+='<button class="btn btn-success btn-sm" onclick="window._cdAddItem()">'+tr.addItem+'</button></div>';
-  h+='<div class="items-table-container"><table class="items-table"><thead><tr>';
-  ['#',isZh?'项号':'No.',isZh?'HS编码':'HS Code',isZh?'描述':'DESCRIPTION',isZh?'规格':'Specification',
-   isZh?'数量':'QTY',isZh?'单位':'UNIT',isZh?'单价':'Unit Price',isZh?'总价':'Total',
-   isZh?'原产国':'Origin',isZh?'目的国':'Dest.',isZh?'操作':'Action'].forEach(function(th){h+='<th>'+th+'</th>';});
-  h+='</tr></thead><tbody>';
-  d.items.forEach(function(it,idx){
-    h+='<tr><td class="row-number">'+(idx+1)+'</td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.itemNo)+'" onchange="window._cdItem('+idx+',\'itemNo\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.hsCode)+'" onchange="window._cdItem('+idx+',\'hsCode\',this.value)"></td>';
-    h+='<td class="description-cell"><textarea class="input-field input-field-sm" rows="2" onchange="window._cdItem('+idx+',\'description\',this.value)">'+esc(it.description)+'</textarea></td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.specification)+'" onchange="window._cdItem('+idx+',\'specification\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-center" type="number" min="0" value="'+esc(it.quantity)+'" onchange="window._cdItem('+idx+',\'quantity\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-center" value="'+esc(it.unitOfMeasure)+'" onchange="window._cdItem('+idx+',\'unitOfMeasure\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-right" type="number" min="0" step="0.01" value="'+esc(it.unitPrice)+'" onchange="window._cdItem('+idx+',\'unitPrice\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs text-right" value="'+esc(it.totalAmount)+'" onchange="window._cdItem('+idx+',\'totalAmount\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.originCountry)+'" onchange="window._cdItem('+idx+',\'originCountry\',this.value)"></td>';
-    h+='<td><input class="input-field input-field-xs" value="'+esc(it.destinationCountry)+'" onchange="window._cdItem('+idx+',\'destinationCountry\',this.value)"></td>';
-    h+='<td class="actions"><button class="btn btn-danger" onclick="window._cdRemoveItem('+idx+')" '+(d.items.length<=1?'disabled':'')+'>&times;</button></td></tr>';
-  });
-  h+='</tbody></table></div>';
-  // 合计一律由明细自动汇总（2026-11 起移除"手动填写合计"，报关单按数量与总价汇总）
-  var cdQty=0,cdVal=0;
-  (d.items||[]).forEach(function(it){cdQty+=parseFloat(it.quantity)||0;cdVal+=parseFloat(it.totalAmount)||0;});
-  h+=totalsSummaryHtml([
-    {label:(isZh?'总数量':'Total Qty'),value:cdQty>0?String(cdQty):''},
-    {label:(isZh?'总价值':'Total Value')+(d.currency?' ('+d.currency+')':''),value:cdVal>0?cdVal.toFixed(2):''}
-  ]);
-  h+='</div>';
-  h+='<div class="section-card"><h3>'+fB(isZh?'声明与签署':'Declaration & Signature','')+'</h3>';
-  h+='<div><div class="form-label">'+(isZh?'声明内容':'Declaration')+'</div><textarea class="input-field" rows="2" onchange="window._cdSet(\'declaration\',this.value)">'+esc(d.declaration)+'</textarea></div>';
-  h+='<div class="field-grid" style="grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));margin-top:12px;">';
-  h+=lI(isZh?'申报人签名':'Declarant Signature',d.declarantSignature,'declarantSignature','');
-  h+=lID(isZh?'日期':'Date',d.signatureDate,'signatureDate');h+='</div></div>';
-  document.getElementById('form-container').innerHTML=h;
+  // 引擎没加载（脚本缺失 / 缓存旧版）时给一句明确提示，不留下空白表单
+  if (!window.DOC_ENGINE || !DOC_ENGINE.has(DT)) {
+    document.getElementById('form-container').innerHTML =
+      '<div class="section-card"><p>表单引擎未加载，请刷新页面；若仍失败，检查 doc-engine.js 与 schema 文件。<br>Form engine not loaded — refresh the page.</p></div>';
+  }
 }
+
 function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(en,zh){return isZh2?zh:en;}
