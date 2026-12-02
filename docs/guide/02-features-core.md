@@ -277,6 +277,30 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 > ⚠ 19 个单据页都要引用 `orders.js`（`applyDocToOrder` 在里面）。新增页面时别忘了，否则点「回写订单」只会提示「订单模块没加载」。
 
+### 一键整套（F1 · 2026-12）
+
+订单页「单据包」上的四个动作：
+
+| 动作 | 行为 |
+|---|---|
+| 生成整套（跳过已有） | `generateOrderBundle(order, { overwrite:false })`：已有 `doc_data_<dt>` 的原样保留，只补缺的 |
+| 重新生成（覆盖） | 先 `confirm` 列出会被覆盖的单据，再 `overwrite:true` |
+| 导出整套 Excel | 一个 workbook、8 个 sheet；装箱单与详细装箱单重名，自动加 ` (2)` 后缀；导出前汇总各单据体检问题，**一次**确认 |
+| 打印整套 PDF | 一个打印窗口；隐藏 iframe 逐张加载单据页取 `#preview-content`，拼成 `.bundle-doc` 每张一页；每张补快照 |
+
+生成顺序（写死在 `generateOrderBundle` 里，不能调换）：
+
+1. **一级 4 张**：`buildOrderPrefill` → 合并默认结构 → `autoCalcItem` → 写 `_orderId/_orderNo/_orderAt`；
+2. **二级 4 张**：`buildDocPrefillFromSources`（此时读到的就是刚写入的 CI/PL）→ 写 `_srcDocs/_srcRefs/_srcAt`。
+
+**编号兜底**：订单没有独立的发票号字段，一级单据的 `invoiceNo` / `proformaInvoiceNo` 为空时用 `order.no` 补上
+（PL/CPL 本来就把 `invoiceNo` 映射到 `order.no`）。不补的话 CI 发票号为空，CO / 保险单 / 报关单会一起空，
+导出体检一路报「发票号码为空」。
+
+**失败处理**：每张写后复核（`loadDocData` 拿不到就记 `failed`），单张失败不影响其余；
+原因分 `save-failed`（配额等）/ `missing-parents`（底稿缺失）/ `no-mapping`（没有字段映射）。
+
+
 ### 回归网 `tests/orders.spec.js`（10 例）
 
 空态引导 + 新建保存明细（断言金额 3740 = 1000×3.5 + 200×1.2）、刷新持久与编辑、删除要确认（先取消再确认）、空订单被拒、**保存订单不影响任何 `doc_data_*`**、首页两个入口都在；单据包列出 8 张单据且 5 张可填、用订单开商业发票后字段/明细/合计都对且一次性消费、预填包与 URL 订单不匹配时不生效、包装单能取到唛头与港口。

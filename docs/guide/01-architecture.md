@@ -27,7 +27,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 ```
 TRADE_doc/
 ├── index.html                   10KB  # 首页工作台（统计 + AI 指令栏 + 工具网格 + 最近文档 + 备份/恢复）
-├── orders.html                  15KB  # 订单管理（阶段 C：订单主数据 + 两级单据包）
+├── orders.html                  15KB  # 订单管理（订单主数据 + 两级单据包 + 一键整套）
 │
 ├── commercial-invoice.html      55KB  # ★ 商业发票 — 模板系统参考实现（最完整）
 ├── trade-contract.html          50KB  # ★ 外贸合同 — 模板系统（自定义实现）

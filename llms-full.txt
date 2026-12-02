@@ -22,7 +22,7 @@
 ```
 TRADE_doc/
 ├── index.html                      # 首页工作台（统计 + 指令栏 + 工具网格 + 最近文档 + 备份/恢复）
-├── orders.html                     # 订单管理（订单主数据 + 两级单据包）
+├── orders.html                     # 订单管理（订单主数据 + 两级单据包 + 一键整套）
 │
 ├── commercial-invoice.html         # 商业发票（模板系统）
 ├── commercial-quotation.html       # 商业报价单（模板系统）
@@ -55,7 +55,7 @@ TRADE_doc/
 ├── html2pdf.bundle.min.js          # 图片版 PDF 库
 ├── exceljs.bundle.min.js           # ExcelJS 4.4.0 本地副本（离线导出）
 │
-├── tests/                          # Playwright 回归（205 例）+ _fixtures 预览金标准
+├── tests/                          # Playwright 回归（209 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml      # CI：语法检查 + 全量回归
 ├── docs/guide/                     # 架构 / 功能 / 导出 / 工程 / 决策 五章
 ├── docs/superpowers/               # specs 设计文档、plans 实施计划与设计稿、sdd 任务报告
@@ -144,6 +144,7 @@ TRADE_doc/
 - `DOC_CHAIN`：**一级** = 形式发票 / 商业发票 / 装箱单 / 详细装箱单（订单直接开）；**二级** = 提单 / 原产地证 / 保险单 / 报关单（从「当前发票 + 装箱单」派生）
 - `ORDER_FIELD_MAP`（订单 → 一级单据）、`DOC_TO_DOC`（`ci.` / `pl.` 前缀，一级单据 → 二级单据）
 - **「生成 = 快照」**：生成后订单再改也不会倒灌；一级单据可「回写订单」（空值不写、明细行数不一致不写）；二级单据没有回写，只能「重新从底稿取数」（只覆盖商业字段，覆盖前先列出会变几个值）
+- **一键整套（F1）**：订单页「单据包」可一次生成 8 张（默认跳过已有，覆盖需二次确认），顺序固定为「一级 → 二级」；一级发票号为空时用订单号兜底。整套导出：一个 Excel（8 个 sheet，重名自动后缀）/ 一个打印窗口（每张单据 `page-break` 分页，矢量 PDF）
 - 语义坑：提单的 `shipperName` 是**公司名**（与发票的 `shipperCompany` / `shipperName` 分工相反）；`shippedOnBoardDate` 是装船日期，不从下单日期映射；保险金额不代算 CIF 110%
 
 ---
@@ -348,7 +349,7 @@ TRADE_doc/
 | 其他 | 无行级自动计算（合计由页面级函数处理） |
 
 ### Testing
-- **Playwright 回归网，205 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
+- **Playwright 回归网，209 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
 - `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（Linux/CI 用 `python3`），`locale: zh-CN`、`timezoneId: Asia/Shanghai`、`workers: 1`、失败截图
 - 主要 spec：`smoke`（19 页加载/预览/示例）、`totals`（合计联动）、`export`（Excel/PDF 管线）、`save`（保存反馈）、`validate`（导出前体检）、`mobile`（390px）、`i18n`（英文零中文）、`offline`（断网/SW/汇率缓存）、`templates` + `templates-v2`、`orders` + `order-writeback` + `doc-chain`（订单与两级单据）、`schema-snapshot`（19 页字段契约基线）、`backup`（备份/恢复）、`hygiene`、`ai`、以及 6 个统一引擎 spec
 - 引擎三重门禁：结构等价（默认 vs `?legacy=1`）、预览金标准（`tests/_fixtures/*-preview.html` 逐字符）、双语一致
