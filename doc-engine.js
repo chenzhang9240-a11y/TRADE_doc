@@ -38,6 +38,40 @@
     return '';
   }
 
+  // 按 'sea.items' 这种路径取值，取不到返回空数组
+  function getPath(obj, path) {
+    var parts = String(path || '').split('.');
+    var cur = obj;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur === null || cur === undefined) return [];
+      cur = cur[parts[i]];
+    }
+    return cur === null || cur === undefined ? [] : cur;
+  }
+
+  // 下拉选项：支持 'currency'、函数、[[value,label], ...]
+  function optionsHtml(f, data, isZh) {
+    var opts = f.options;
+    if (opts === 'currency') {
+      opts = (typeof CURRENCIES !== 'undefined' ? CURRENCIES : []).map(function (c) {
+        return [c, typeof currencyLabel === 'function' ? currencyLabel(c, isZh) : c];
+      });
+    } else if (typeof opts === 'function') {
+      opts = opts(isZh);
+    }
+    var cur = data[f.field];
+    return (opts || []).map(function (o) {
+      var sel = String(cur) === String(o[0]) ? ' selected' : '';
+      return '<option value="' + esc(o[0]) + '"' + sel + '>' + esc(o[1]) + '</option>';
+    }).join('');
+  }
+
+  // onchange：schema 可以直接给整段 JS（布尔转换、切模式后重算这类副作用）
+  function onChangeAttr(f, ctx) {
+    if (f.onchange) return ' onchange="' + f.onchange + '"';
+    return ' onchange="' + (f.setter || ctx.setter) + '(\'' + f.field + '\',this.value)"';
+  }
+
   // -------- 表单渲染 --------
   function renderForm(dt, ctx) {
     var s = SCHEMAS[dt];
@@ -75,8 +109,36 @@
     function visible(sec, f) {
       return sec.alwaysShow ? true : isFld(f.key);
     }
-    function renderSection(sec) {
-      var allFields = sec.twoCol ? [].concat.apply([], (sec.groups || [])) : sec.fields;
+    function renderSection(sec, dd) {
+      var rd = dd || d;
+      // h4 变体：Tab 面板里的「小节」（发货人委托书的货代/保险分组就是这种）
+      // 不生成自己的 section-card，而是缩进一层，跟在模式卡片里面
+      if (sec.variant === 'h4') {
+        var h4Fields = (sec.fields || []).some(function (f) { return visible(sec, f); });
+        var h4Areas = (sec.textareas || []).some(function (t) { return visible(sec, t); });
+        if (!h4Fields && !h4Areas) return '';
+        var h4 = '<div style="margin-top:14px;">';
+        var h4Title = titleText(ctx, sec.titleZh, sec.titleEn);
+        if (h4Title) h4 += '<h4 style="margin:0 0 10px 0;font-size:15px;">' + h4Title + '</h4>';
+        h4 += '<div class="field-grid" style="grid-template-columns:' + (sec.grid || 'repeat(auto-fit, minmax(180px, 1fr))') + ';">';
+        (sec.fields || []).forEach(function (f) {
+          if (!visible(sec, f)) return;
+          h4 += fieldHtml(f, rd, isZh, H, ctx);
+        });
+        h4 += '</div>';
+        (sec.textareas || []).forEach(function (t) {
+          if (!visible(sec, t)) return;
+          var h4Lab = isZh ? t.zh : t.en;
+          h4 += '<div style="margin-top:12px;">';
+          if (h4Lab) h4 += '<div class="form-label">' + h4Lab + '</div>';
+          h4 += '<textarea class="input-field" rows="' + (t.rows || 2) + '" onchange="' + (t.onchange || (ctx.setter + '(\'' + t.field + '\',this.value)')) + '">' + esc(rd[t.field]) + '</textarea>';
+          h4 += '</div>';
+        });
+        h4 += '</div>';
+        return h4;
+      }
+
+      var allFields = sec.twoCol ? [].concat.apply([], (sec.groups || [])) : (sec.fields || []);
       var anyVisible = allFields.some(function (f) { return visible(sec, f); });
       if (!anyVisible) return '';
       var out = '<div class="section-card"' + (sec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
@@ -91,7 +153,7 @@
           out += '<div style="flex:1;">';
           grp.forEach(function (f) {
             if (!visible(sec, f)) return;
-            out += fieldHtml(f, d, isZh, H, ctx);
+            out += fieldHtml(f, rd, isZh, H, ctx);
           });
           out += '</div>';
         });
@@ -100,7 +162,7 @@
         out += '<div class="field-grid" style="grid-template-columns:' + sec.grid + ';">';
         sec.fields.forEach(function (f) {
           if (!visible(sec, f)) return;
-          out += fieldHtml(f, d, isZh, H, ctx);
+          out += fieldHtml(f, rd, isZh, H, ctx);
         });
         out += '</div>';
       }
@@ -110,13 +172,52 @@
         var lab = isZh ? t.zh : t.en;
         out += '<div style="margin-top:12px;">';
         if (lab) out += '<div class="form-label">' + lab + '</div>';
-        out += '<textarea class="input-field" rows="' + (t.rows || 2) + '" onchange="' + ctx.setter + '(\'' + t.field + '\',this.value)">' + esc(d[t.field]) + '</textarea>';
+        out += '<textarea class="input-field" rows="' + (t.rows || 2) + '" onchange="' + (t.onchange || (ctx.setter + '(\'' + t.field + '\',this.value)')) + '">' + esc(rd[t.field]) + '</textarea>';
         out += '</div>';
       });
       out += '</div>';
       return out;
     }
+
+    // 模式标签页：一整块卡片（Tab 栏 + 当前模式的字段/明细/汇总 + 卡片内页脚）
+    function renderModes(spec) {
+      var active = d[spec.field] || spec.defaultKey;
+      var card = '<div class="section-card"' + (spec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
+      var mt = titleText(ctx, spec.titleZh, spec.titleEn);
+      if (mt) card += '<h3>' + mt + '</h3>';
+      card += '<div class="' + (spec.tabsClass || '') + '" style="' + (spec.tabsStyle || '') + '">';
+      (spec.keys || []).forEach(function (k) {
+        var on = k === active;
+        var lab = (spec.labels || {})[k] || {};
+        var style = typeof spec.tabStyle === 'function'
+          ? spec.tabStyle(on)
+          : ((spec.tabStyle || '') + (on ? (spec.tabActiveStyle || '') : ''));
+        card += '<button class="' + (spec.tabClass || '') + (on ? ' active' : '') + '" onclick="' + spec.switchFn
+          + '(\'' + k + '\')" style="' + style + '">'
+          + ((spec.icons && spec.icons[k]) ? spec.icons[k] + ' ' : '')
+          + (isZh ? lab.zh : lab.en) + '</button>';
+      });
+      card += '</div>';
+
+      var panel = (spec.panels || {})[active] || {};
+      var pd = d;
+      if (panel.dataPath) {
+        pd = {};
+        for (var k1 in d) pd[k1] = d[k1];
+        var sub = d[panel.dataPath] || {};
+        for (var k2 in sub) pd[k2] = sub[k2];
+      }
+      (panel.sections || []).forEach(function (sec) { card += renderSection(sec, pd); });
+      if (panel.items) card += renderItemsTable(panel.items, ctx, d, isZh, isFld);
+      if (typeof panel.totalsHtml === 'function') card += panel.totalsHtml({ data: d, isZh: isZh, tr: tr }) || '';
+      (spec.footer || []).forEach(function (sec) { card += renderSection(sec, d); });
+      card += '</div>';
+      return card;
+    }
     (s.sections || []).forEach(function (sec) { html += renderSection(sec); });
+
+    // 1.5) 模式标签页（发货人委托书：海运 / 空运，整块卡片由 schema 描述）
+    if (s.modes) html += renderModes(s.modes);
 
     // 2) 明细表
     var it = s.items || {};
@@ -286,9 +387,11 @@
   function fieldHtml(f, d, isZh, H, ctx) {
     var label = isZh ? f.zh : f.en;
     var ph = (isZh ? f.phZh : f.phEn) || '';
+    // 页面给了整段 onchange / 专属 setter 时，绕开 helper 自己拼（发货人委托书的海运/空运字段）
+    var custom = !!(f.onchange || f.setter);
     var one;
 
-    if (f.type === 'select' && f.options && H.select) {
+    if (f.type === 'select' && f.options && !custom && H.select) {
       var opts = (f.options === 'currency')
         // 注意：CURRENCIES 在 common.js 里是 const 声明，**不会挂到 window 上**，
         // 所以必须用裸标识符（typeof 保护），不能写 window.CURRENCIES
@@ -297,22 +400,86 @@
           }))
         : f.options(isZh);
       one = H.select(label, d[f.field], f.field, opts);
-    } else if (f.type === 'date' && H.date) {
+    } else if (f.type === 'select' && f.options) {
+      one = '<div><div class="form-label">' + label + '</div><select class="input-field"' + onChangeAttr(f, ctx) + '>'
+        + optionsHtml(f, d, isZh) + '</select></div>';
+    } else if (f.type === 'date' && !custom && H.date) {
       one = H.date(label, d[f.field], f.field);
-    } else if (f.type === 'textarea' && H.textarea) {
+    } else if (f.type === 'date') {
+      one = '<div><div class="form-label">' + label + '</div><input class="input-field" type="date" value="'
+        + esc(d[f.field]) + '"' + onChangeAttr(f, ctx) + '></div>';
+    } else if (f.type === 'textarea' && !custom && H.textarea) {
       one = H.textarea(label, d[f.field], f.field);
-    } else if (H.input) {
-      one = H.input(label, d[f.field], f.field, ph);
     } else if (f.type === 'textarea') {
       one = '<div><div class="form-label">' + label + '</div><textarea class="input-field" rows="' + (f.rows || 2)
-        + '" onchange="' + ctx.setter + '(\'' + f.field + '\',this.value)">' + esc(d[f.field]) + '</textarea></div>';
+        + '"' + onChangeAttr(f, ctx) + '>' + esc(d[f.field]) + '</textarea></div>';
+    } else if (!custom && H.input) {
+      one = H.input(label, d[f.field], f.field, ph);
     } else {
       one = '<div><div class="form-label">' + label + '</div>'
-        + '<input class="input-field" value="' + esc(d[f.field]) + '" onchange="' + ctx.setter + '(\'' + f.field + '\',this.value)" placeholder="' + esc(ph) + '"></div>';
+        + '<input class="input-field" value="' + esc(d[f.field]) + '"' + onChangeAttr(f, ctx)
+        + ' placeholder="' + esc(ph) + '"></div>';
     }
     // 整宽字段（详细装箱单的发货/收货地址横跨两列）
     if (f.full) one = '<div style="grid-column:1/-1;">' + one + '</div>';
     return one;
+  }
+
+  // 绑定任意数组的明细表（模式面板里的海运/空运两张表用这个）
+  // 13 个已迁移页面的 items 仍走 renderForm 里的内联逻辑，这里只服务新模式
+  function renderItemsTable(spec, ctx, d, isZh, isFld) {
+    var rows = spec.rowsPath ? getPath(d, spec.rowsPath) : (d.items || []);
+    var cols = (spec.cols || []).filter(function (c) { return spec.ignoreVisibility ? true : isFld(c.key); });
+    if (!cols.length) return '';
+    var subLabel = spec.subLabel !== false;
+    var out = '';
+    if (!spec.bare) out += '<div class="section-card"' + (spec.marginTop === false ? '' : ' style="margin-top:16px;"') + '>';
+    if (!spec.bare && spec.titleZh) out += '<h3>' + titleText(ctx, spec.titleZh, spec.titleEn) + '</h3>';
+    // 面板里的表（bare）沿用页面原来的 h4 小标题，外面套一层 margin-top:14px
+    if (spec.bare && spec.titleZh) {
+      out += '<div style="margin-top:14px;"><h4 style="margin:0 0 10px 0;font-size:15px;">'
+        + titleText(ctx, spec.titleZh, spec.titleEn) + '</h4>';
+    }
+    out += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
+    out += '<p style="font-size:13px;color:var(--text-muted);">' + (isZh ? spec.hintZh : spec.hintEn) + '</p>';
+    out += '<button class="btn btn-success btn-sm" onclick="' + spec.add + '">' + (ctx.tr.addItem || '+ Add Item') + '</button>';
+    out += '</div><div class="items-table-container"><table class="items-table"><thead><tr><th>#</th>';
+    cols.forEach(function (c) {
+      var th = isZh ? (c.labelCn || c.label) : c.label;
+      if (subLabel) th += '<span class="col-label-cn">' + (isZh ? (c.subCn || c.labelCn) : (c.subEn || c.label)) + '</span>';
+      out += '<th' + (c.width ? ' style="width:' + c.width + ';"' : '') + '>' + th + '</th>';
+    });
+    out += '<th>' + (isZh ? '操作' : 'Action') + '</th></tr></thead><tbody>';
+    rows.forEach(function (item, idx) {
+      out += '<tr><td class="row-number">' + (idx + 1) + '</td>';
+      cols.forEach(function (c) {
+        var val = esc(item[c.field] || '');
+        var oc = spec.call ? spec.call(idx, c.field)
+          : (ctx.itemSetter + '(' + idx + ',\'' + c.field + '\',this.value)');
+        if (c.type === 'textarea') {
+          out += '<td class="description-cell"><textarea class="input-field input-field-sm" rows="' + (spec.textareaRows || 3) + '" onchange="' + oc + '">' + val + '</textarea></td>';
+        } else if (c.type === 'number') {
+          var cls = ' text-' + (c.align || 'center');
+          var step = c.step ? ' step="' + c.step + '"' : '';
+          var ro = c.readonly ? ' readonly' : '';
+          var ocAttr = c.noChange ? '' : ' onchange="' + oc + '"';
+          out += '<td><input class="input-field input-field-xs' + cls + '" type="number" min="0"' + step + ' value="' + val + '"' + ro + ocAttr + '></td>';
+        } else if (c.type === 'static') {
+          out += '<td' + (c.align ? ' class="text-' + c.align + '"' : '')
+            + ' style="' + (c.style || 'font-weight:500;') + '">' + val + '</td>';
+        } else {
+          var cls2 = c.align ? ' text-' + c.align : '';
+          out += '<td><input class="input-field input-field-xs' + cls2 + '" value="' + val + '" onchange="' + oc + '"></td>';
+        }
+      });
+      var dis = rows.length <= 1 ? ' disabled' : '';
+      var rm = spec.remove ? spec.remove(idx) : (ctx.removeItem + '(' + idx + ')');
+      out += '<td class="actions"><button class="btn btn-danger" onclick="' + rm + '"' + dis + '>&times;</button></td></tr>';
+    });
+    out += '</tbody></table></div>';
+    if (spec.bare && spec.titleZh) out += '</div>';
+    if (!spec.bare) out += '</div>';
+    return out;
   }
 
   // -------- 对外接口 --------
