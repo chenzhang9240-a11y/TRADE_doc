@@ -719,6 +719,93 @@ function applySourcePrefill() {
 
 window.addEventListener('load', applySourcePrefill);
 
+// ===== F2：快照只读预览（?snapshot=<id>）=====
+// 数据管理页点「预览」打开 <doc-page>?snapshot=<id>：
+//   把快照数据装进 data → 切换预览标签 → 禁用表单与导出按钮；
+//   不写 localStorage、不产生新快照；顶部横幅提供「恢复为当前」与返回数据管理。
+function getSnapshotPreviewId() {
+  var m = /[?&](?:snapshot|snap)=([A-Za-z0-9_-]+)/.exec(location.search);
+  return m ? m[1] : null;
+}
+
+function applySnapshotPreview() {
+  var id = getSnapshotPreviewId();
+  if (!id) return;
+  if (typeof DT === 'undefined' || typeof DOC_META === 'undefined' || !DOC_META[DT]) return;
+  var snaps = (typeof loadSnapshots === 'function') ? loadSnapshots(DT) : [];
+  var snap = snaps.find(function (s) { return s.id === id; });
+  if (!snap || !snap.data) {
+    alert(getLang() === 'zh' ? '快照不存在或已被删除，返回数据管理。'
+      : 'Snapshot not found or deleted — opening Data Manager.');
+    location.replace('storage.html');
+    return;
+  }
+  try {
+    window.__SNAPSHOT_PREVIEW = {
+      id: id,
+      ref: snap.ref || snap.label || '',
+      exportedAt: snap.exportedAt || '',
+      data: JSON.parse(JSON.stringify(snap.data))
+    };
+    data = window.__SNAPSHOT_PREVIEW.data;
+
+    document.body.classList.add('snapshot-preview-mode');
+    // 表单仍然渲染在 DOM 里（只是隐藏），全部禁用，防止误编辑后触发 saveDocData
+    var form = document.getElementById('form-container');
+    if (form) {
+      form.querySelectorAll('input,select,textarea,button').forEach(function (el) { el.disabled = true; });
+    }
+
+    injectSnapshotBanner(snap);
+    if (typeof switchTab === 'function') switchTab('preview');
+    else if (typeof renderPreview === 'function') renderPreview();
+    if (typeof showToast === 'function') {
+      showToast(getLang() === 'zh' ? '只读预览：不会覆盖当前单据' : 'Read-only preview — current document is untouched');
+    }
+  } catch (e) {
+    console.warn('[TRADE_doc] snapshot preview failed:', e && e.message);
+    location.replace('storage.html');
+  }
+}
+window.addEventListener('load', applySnapshotPreview);
+
+function injectSnapshotBanner(snap) {
+  if (document.getElementById('snapshot-banner')) return;
+  var isZh = getLang() === 'zh';
+  var when = snap.exportedAt ? new Date(snap.exportedAt).toLocaleString(isZh ? 'zh-CN' : 'en-US') : '';
+  var el = document.createElement('div');
+  el.id = 'snapshot-banner';
+  el.className = 'snapshot-banner';
+  el.innerHTML = '<div><b>' + (isZh ? '只读预览' : 'Read-only preview') + '</b> · '
+    + (isZh ? '历史快照' : 'Snapshot') + ' <b>' + esc(snap.ref || snap.label || snap.id) + '</b>'
+    + (when ? ' · ' + esc(when) : '')
+    + '<span class="snapshot-banner-note">' + (isZh ? '（不会保存，也不会产生新快照）'
+      : ' (not saved, no new snapshot)') + '</span></div>'
+    + '<div class="snapshot-banner-actions">'
+    + '<button class="btn btn-primary btn-sm" id="snapshot-restore" onclick="restorePreviewSnapshot()">'
+    + (isZh ? '恢复为当前单据' : 'Restore as current') + '</button>'
+    + '<a class="btn btn-secondary btn-sm" href="storage.html">'
+    + (isZh ? '返回数据管理' : 'Data Manager') + '</a>'
+    + '</div>';
+  var nav = document.querySelector('.global-nav');
+  if (nav && nav.parentNode) nav.parentNode.insertBefore(el, nav.nextSibling);
+  else document.body.insertBefore(el, document.body.firstChild);
+}
+
+window.restorePreviewSnapshot = function () {
+  var p = window.__SNAPSHOT_PREVIEW;
+  if (!p || typeof DT === 'undefined') return;
+  var isZh = getLang() === 'zh';
+  if (!confirm(isZh ? '把这条快照恢复为当前单据？当前内容会被覆盖（快照本身保留）。'
+    : 'Restore this snapshot as the current document? Current content will be overwritten; the snapshot is kept.')) return;
+  var res = restoreSnapshotToDoc(DT, p.id);
+  if (!res || !res.ok) {
+    alert(isZh ? '恢复失败：快照可能已不存在' : 'Restore failed — snapshot may be gone');
+    return;
+  }
+  location.href = DOC_META[DT].page;   // 去掉 ?snapshot，回到正常编辑
+};
+
 // ===== 订单来源条 + 回写（阶段 C · 1c）=====
 // 语义：生成 = 快照。用订单填出来的单据是副本，订单之后怎么改都不影响它；
 // 要把单据里的改动带回订单，必须由人点「回写订单」——没有自动同步。
@@ -2227,6 +2314,14 @@ function renderTabs() {
 }
 
 function switchTab(tab) {
+  // 快照只读预览：任何「回到编辑」的入口都拦下，避免改到快照数据后又触发保存
+  if (window.__SNAPSHOT_PREVIEW && tab !== 'preview') {
+    if (typeof showToast === 'function') {
+      showToast(getLang() === 'zh' ? '只读预览：请先「恢复为当前单据」再编辑'
+        : 'Read-only preview — restore the snapshot before editing', 'warn');
+    }
+    tab = 'preview';
+  }
   ['edit','preview','history'].forEach(function(p) {
     document.getElementById('tab-' + p).classList.toggle('active', p === tab);
     document.getElementById('panel-' + p).classList.toggle('active', p === tab);

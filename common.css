@@ -1201,3 +1201,33 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
   .page-layout { flex-direction: column; padding: 14px 13px 40px; }
   .sidebar, .tmpl-panel { width: 100%; }
 }
+
+/* ===== F2：快照只读预览 ===== */
+.snapshot-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: #fef3c7;
+  border-bottom: 1px solid #fcd34d;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.snapshot-banner b { font-weight: 700; }
+.snapshot-banner-note { opacity: .8; margin-left: 4px; }
+.snapshot-banner-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.snapshot-preview-mode #tab-edit,
+.snapshot-preview-mode #tab-history,
+.snapshot-preview-mode [data-pdf-btn],
+.snapshot-preview-mode [data-excel-btn],
+.snapshot-preview-mode #btn-print,
+.snapshot-preview-mode #btn-back-edit,
+.snapshot-preview-mode .global-nav .nav-btn.primary,
+.snapshot-preview-mode .save-chip { display: none !important; }
+
+@media print {
+  .snapshot-banner { display: none !important; }
+}

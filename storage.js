@@ -110,8 +110,9 @@ function renderSnapPanel(d) {
     var when = Date.parse(s.exportedAt) || s._createdAt || 0;
     h += '<tr><td>' + e2(fmtTime(when)) + '</td><td>' + e2(s.ref || s.label || '—') + '</td><td>' + formatBytes(bytes) + '</td>'
       + '<td class="acts">'
-      + button('view-snap', t('查看', 'View'), 'btn-secondary', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
-      + button('restore-snap', t('恢复为当前', 'Restore'), 'btn-primary', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
+      + button('preview-snap', t('预览', 'Preview'), 'btn-primary', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
+      + button('view-snap', t('JSON', 'JSON'), 'btn-secondary', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
+      + button('restore-snap', t('恢复为当前', 'Restore'), 'btn-secondary', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
       + button('export-snap', t('导出', 'Export'), 'btn-secondary', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
       + button('delete-snap', t('删除', 'Delete'), 'btn-danger', ' data-dt="' + d.dt + '" data-id="' + s.id + '"')
       + '</td></tr>';
@@ -349,6 +350,13 @@ function onAction(ev) {
   if (act === 'export-doc') { doExportDoc(dt); return; }
   if (act === 'delete-doc') { doDeleteDoc(dt, r); return; }
   if (act === 'clear-doc-history') { doClearDocHistory(dt); return; }
+  if (act === 'preview-snap') {
+    var d = docOf(r, dt);
+    var url = (d ? d.page : '') + '?snapshot=' + encodeURIComponent(id);
+    var win = window.open(url, '_blank');
+    if (!win) showToast(t('弹窗被拦截，请允许弹窗后重试', 'Popup blocked — allow popups and retry'), 'warn');
+    return;
+  }
   if (act === 'view-snap') {
     var snaps = loadSnapshots(dt);
     var snap = snaps.filter(function (s) { return s.id === id; })[0];

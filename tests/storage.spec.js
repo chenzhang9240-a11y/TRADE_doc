@@ -32,8 +32,8 @@ async function seed(page, opts) {
       invoiceNo: 'PL-SEED', items: [{ qty: '5' }], _updatedAt: now - 5000
     }));
     localStorage.setItem(uid + '_doc_snapshots_commercial_invoice', JSON.stringify([
-      { id: 'snap-new', docType: 'commercial_invoice', ref: 'INV-OLD', exportedAt: new Date(now).toISOString(), data: { invoiceNo: 'INV-OLD', consigneeCompany: 'OLD CO' } },
-      { id: 'snap-old', docType: 'commercial_invoice', ref: 'INV-OLDER', exportedAt: new Date(now - 86400000).toISOString(), data: { invoiceNo: 'INV-OLDER' } }
+      { id: 'snap-new', docType: 'commercial_invoice', ref: 'INV-OLD', exportedAt: new Date(now).toISOString(), data: { invoiceNo: 'INV-OLD', consigneeCompany: 'OLD CO', currency: 'USD', items: [] } },
+      { id: 'snap-old', docType: 'commercial_invoice', ref: 'INV-OLDER', exportedAt: new Date(now - 86400000).toISOString(), data: { invoiceNo: 'INV-OLDER', currency: 'USD', items: [] } }
     ]));
     localStorage.setItem(uid + '_orders_v1', JSON.stringify({ version: 1, orders: [{ id: 'ord-1', no: 'PO-1' }] }));
     localStorage.setItem(uid + '_commercial_invoice_templates_v1', JSON.stringify({
@@ -184,6 +184,75 @@ test.describe('F2 · 数据管理', () => {
     await page.waitForTimeout(300);
     const left = await page.evaluate(() => JSON.parse(localStorage.getItem(userKey('doc_snapshots_commercial_invoice')) || '[]'));
     expect(left.length).toBe(0);
+  });
+
+  test('快照只读预览：新页面打开、不覆盖当前数据、表单禁用', async ({ page, context }) => {
+    await seed(page);
+    await rowOf(page, SEED_DOC).locator('[data-act="toggle-history"]').click();
+    await page.waitForTimeout(200);
+
+    const [popup] = await Promise.all([
+      context.waitForEvent('page'),
+      page.locator('[data-act="preview-snap"][data-id="snap-new"]').click()
+    ]);
+    await popup.waitForLoadState('domcontentloaded');
+    await popup.waitForTimeout(900);
+
+    await expect(popup.locator('#snapshot-banner')).toContainText(/只读预览|Read-only preview/);
+    await expect(popup.locator('#snapshot-banner')).toContainText('INV-OLD');
+    await expect(popup.locator('#tab-edit')).toBeHidden();
+    await expect(popup.locator('#tab-preview')).toHaveClass(/active/);
+
+    const state = await popup.evaluate(() => ({
+      id: window.__SNAPSHOT_PREVIEW && window.__SNAPSHOT_PREVIEW.id,
+      invoice: data.invoiceNo,
+      stored: JSON.parse(localStorage.getItem(userKey('doc_data_commercial_invoice'))).invoiceNo,
+      previewText: document.getElementById('preview-content').innerText,
+      allDisabled: [...document.querySelectorAll('#form-container input, #form-container select, #form-container textarea')]
+        .every((el) => el.disabled)
+    }));
+    expect(state.id).toBe('snap-new');
+    expect(state.invoice).toBe('INV-OLD');
+    expect(state.stored, '预览不能覆盖当前单据').toBe('INV-SEED');
+    expect(state.previewText).toContain('INV-OLD');
+    expect(state.allDisabled, '表单要全部禁用').toBe(true);
+  });
+
+  test('预览页可直接恢复为当前单据，并回到正常编辑', async ({ page, context }) => {
+    await seed(page);
+    await rowOf(page, SEED_DOC).locator('[data-act="toggle-history"]').click();
+    await page.waitForTimeout(200);
+
+    const [popup] = await Promise.all([
+      context.waitForEvent('page'),
+      page.locator('[data-act="preview-snap"][data-id="snap-new"]').click()
+    ]);
+    await popup.waitForLoadState('domcontentloaded');
+    await popup.waitForTimeout(900);
+    popup.on('dialog', (d) => d.accept());
+
+    await Promise.all([
+      popup.waitForURL(/commercial-invoice\.html$/, { timeout: 15000 }),
+      popup.click('#snapshot-restore')
+    ]);
+    await popup.waitForTimeout(600);
+
+    const after = await popup.evaluate(() => ({
+      url: location.pathname + location.search,
+      stored: JSON.parse(localStorage.getItem(userKey('doc_data_commercial_invoice'))).invoiceNo,
+      previewFlag: !!window.__SNAPSHOT_PREVIEW
+    }));
+    expect(after.url).not.toContain('snapshot=');
+    expect(after.stored).toBe('INV-OLD');
+    expect(after.previewFlag).toBe(false);
+  });
+
+  test('快照不存在：提示后回到数据管理页', async ({ page }) => {
+    await openIndex(page);
+    page.on('dialog', (d) => d.accept());
+    await page.goto('/commercial-invoice.html?snapshot=not-exist');
+    await page.waitForURL(/storage\.html/, { timeout: 10000 });
+    expect(page.url()).toContain('storage.html');
   });
 
   test('清理一次性预填：预填 key 消失，单据数据保留', async ({ page }) => {
