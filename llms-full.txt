@@ -8,7 +8,7 @@
 - **表单渲染**: `doc-engine.js` + 每页一份 `schema-*.js`（14 个单证页的唯一实现；E3 起旧 `renderForm` 已删除）
 - **PDF**: 默认浏览器打印（矢量、文字可搜索、表头跨页重复）；`html2pdf.bundle.min.js` 仅用于预览页的「图片版 PDF」
 - **Excel**: `exceljs@4.4.0` 本地副本 `exceljs.bundle.min.js` 优先，CDN 兜底 + 自研 `excel-export.js`
-- **Data**: 浏览器 localStorage，100% 本地；首页可导出 / 恢复 JSON 备份；`storage.html` 可查看占用、删除单据 / 历史、恢复快照
+- **Data**: 浏览器 localStorage，100% 本地；首页可导出 / 恢复 JSON 备份；`storage.html` 可查看占用、删除单据 / 历史、只读预览与恢复快照
 - **Languages**: 中文（zh）+ English（en）
 - **Deployment**: 静态托管仓库根目录即可
 - **Site**: 旧域名 `tradekit.treedeep.cn` 已于 2026-07 下线（canonical / hreflang / og:url / JSON-LD / 统计脚本均从页面移除），新域名待定
@@ -55,7 +55,7 @@ TRADE_doc/
 ├── html2pdf.bundle.min.js          # 图片版 PDF 库
 ├── exceljs.bundle.min.js           # ExcelJS 4.4.0 本地副本（离线导出）
 │
-├── tests/                          # Playwright 回归（219 例）+ _fixtures 预览金标准
+├── tests/                          # Playwright 回归（222 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml      # CI：语法检查 + 全量回归
 ├── docs/guide/                     # 架构 / 功能 / 导出 / 工程 / 决策 五章
 ├── docs/superpowers/               # specs 设计文档、plans 实施计划与设计稿、sdd 任务报告
@@ -349,7 +349,7 @@ TRADE_doc/
 | 其他 | 无行级自动计算（合计由页面级函数处理） |
 
 ### Testing
-- **Playwright 回归网，219 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
+- **Playwright 回归网，222 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
 - `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（Linux/CI 用 `python3`），`locale: zh-CN`、`timezoneId: Asia/Shanghai`、`workers: 1`、失败截图
 - 主要 spec：`smoke`（19 页加载/预览/示例）、`totals`（合计联动）、`export`（Excel/PDF 管线）、`save`（保存反馈）、`validate`（导出前体检）、`mobile`（390px）、`i18n`（英文零中文）、`offline`（断网/SW/汇率缓存）、`templates` + `templates-v2`、`orders` + `order-writeback` + `doc-chain`（订单与两级单据）、`schema-snapshot`（19 页字段契约基线）、`backup`（备份/恢复）、`hygiene`、`ai`、以及 6 个统一引擎 spec
 - 引擎三重门禁：结构基线（`tests/_fixtures/engine-structure.json`）、预览金标准（`tests/_fixtures/*-preview.html` 逐字符）、字段契约基线

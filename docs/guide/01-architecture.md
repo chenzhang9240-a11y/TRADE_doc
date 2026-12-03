@@ -18,7 +18,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 回归 219 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 6 分钟
+- **测试：** Playwright 回归 222 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 6 分钟
 
 ---
 

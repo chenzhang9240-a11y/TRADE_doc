@@ -16,7 +16,7 @@
 - **PDF 导出** — 默认走浏览器打印（矢量、文字可搜索），预览页另有「图片版 PDF」（html2pdf.js）
 - **Excel 导出** — 19 个页面均可导出 .xlsx
 - **历史快照** — 每次点「导出PDF」生成一条本地快照，每个单证最多保留 50 条（「打印」不产生快照）
-- **数据管理** — 集中查看 19 类单据与历史快照、存储占用（按 5MB 估算，超 80% 警告），可删除当前数据/历史、恢复快照、单张导出、清理一次性预填
+- **数据管理** — 集中查看 19 类单据与历史快照、存储占用（按 5MB 估算，超 80% 警告），可删除当前数据/历史、**只读预览快照**（不覆盖当前单据）、恢复快照、单张导出、清理一次性预填
 - **首页工作台** — 本月统计、最近打开的文档、关键词指令栏（也支持「商业发票 PO-1 1000件 3.5美元」这类描述，本地解析、不联网）
 - **数据本地** — 不注册、不上传，全部存于浏览器 localStorage
 
@@ -72,7 +72,7 @@ TRADE_doc/
 │
 ├── llms.txt / llms-full.txt       # 供 LLM 抓取的项目说明
 ├── robots.txt
-├── tests/                         # Playwright 回归（219 例）+ _fixtures 预览金标准
+├── tests/                         # Playwright 回归（222 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml     # CI：语法检查 + 全量回归
 ├── docs/superpowers/              # 设计文档（specs）与实施计划、设计稿（plans）
 ├── docs/guide/                    # 架构 / 功能 / 导出 / 工程 / 决策 五章（CLAUDE.md 的详细版）
@@ -118,7 +118,7 @@ npx serve .
 
 ## 测试
 
-回归网用 Playwright，共 **219 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
+回归网用 Playwright，共 **222 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
 
 ```bash
 npm install          # 首次
