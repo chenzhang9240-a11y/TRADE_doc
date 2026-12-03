@@ -346,7 +346,7 @@ function setupTmplEvents()   { tmplSetupEvents(DT, XXX_DEFAULT_FIELDS, { fieldMe
 | ID/类 | 用途 | 存在 |
 |-------|------|------|
 | `.top-bar` | 文档页顶部导航栏 | 所有 19 个文档页面 |
-| `.global-nav` | 首页顶部导航（`TRADE_OS v1.0` 标识） | 仅 `index.html` |
+| `.global-nav` | 首页顶部导航（`TRADE_OS v2.1` 标识） | 仅 `index.html` |
 | `.doc-page` / `.doc-page-content` | 文档页面主容器（**不是 `.container`**） | 所有文档页面 |
 | `.container` | 首页主容器 | 仅 `index.html` |
 | `.hero` | 首页主区域 | 仅 `index.html` |

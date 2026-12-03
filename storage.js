@@ -22,7 +22,7 @@ function fmtTime(ts) {
 
 function pageNav() {
   return '<nav class="global-nav">'
-    + '<div class="nav-left"><a href="index.html" class="logo">TRADE_OS v2.0</a>'
+    + '<div class="nav-left"><a href="index.html" class="logo">TRADE_OS v2.1</a>'
     + '<div class="breadcrumb">/ <span>' + t('数据管理', 'Data Manager') + '</span></div></div>'
     + '<div class="nav-right">'
     + '<a href="index.html" class="nav-item">' + t('工作台', 'Workspace') + '</a>'

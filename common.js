@@ -2166,7 +2166,7 @@ function renderTopBar() {
   document.documentElement.lang = lang;
   var h = '<nav class="global-nav">';
   h += '<div class="nav-left">';
-  h += '<a href="index.html" class="logo">TRADE_OS v2.0</a>';
+  h += '<a href="index.html" class="logo">TRADE_OS v2.1</a>';
   if (!isHome && typeof DT !== 'undefined' && DOC_META[DT]) {
     // 面包屑只显示当前语言的名字：以前中英都写，英文模式下就是残留的中文
     var crumb = lang === 'zh' ? DOC_META[DT].titleZh : DOC_META[DT].title;
