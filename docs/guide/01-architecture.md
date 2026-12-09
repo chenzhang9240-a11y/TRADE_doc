@@ -52,11 +52,11 @@ TRADE_doc/
 ├── payment-calculator.html      17KB  #   ◇ 付款条款计算器
 ├── shipping-mark.html           17KB  #   ◇ 唛头生成器
 │
-├── common.js                   179KB  # ★ 共享逻辑（3171 行）
-├── common.css                   58KB  # ★ 共享样式（1203 行，含深色主题、移动端、打印样式）
-├── excel-export.js              68KB  #   Excel 导出（1582 行，每种单证一个渲染器）
-├── orders.js                    23KB  #   订单数据层 + 两级单据映射（523 行）
-├── doc-engine.js                18KB  #   统一表单引擎（约 480 行，14 页共用）
+├── common.js                   198KB  # ★ 共享逻辑（3632 行）
+├── common.css                   60KB  # ★ 共享样式（1233 行，含深色主题、移动端、打印样式）
+├── excel-export.js              71KB  #   Excel 导出（1634 行，每种单证一个渲染器）
+├── orders.js                    28KB  #   订单数据层 + 两级单据映射（625 行）
+├── doc-engine.js                27KB  #   统一表单引擎（499 行，14 页共用）
 ├── schema-*.js                  ~6KB  #   14 份字段描述（每页一份：分区/字段/明细列/合计，含模式 Tab）
 ├── exceljs.bundle.min.js      925KB  #   ExcelJS 4.4.0 本地副本（离线导出 Excel）
 ├── html2pdf.bundle.min.js     906KB  #   图片版 PDF 库（默认走浏览器矢量打印）

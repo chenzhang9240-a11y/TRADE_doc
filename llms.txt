@@ -49,7 +49,7 @@
 
 ## Key Features
 
-- **20 个页面**：15 种贸易单证 + 4 个实用工具 + 订单管理页
+- **22 个页面**：15 种贸易单证 + 4 个实用工具 + 首页工作台 + 订单管理页 + 数据管理页
 - **统一引擎**：14 个单证页的表单由 `doc-engine.js` + `schema-*.js` 渲染（E3 起是唯一实现，旧 `renderForm` 已删除）；预览/导出仍是各页手写版式
 - **模板系统 v2**：6 个单证页面支持多模板、逐字段显隐与"必填"锁定，配置弹窗可搜索、按分组折叠，模板可复制 / 重命名 / 导入导出 JSON
 - **订单主数据 + 两级单据链**：一处录入买方、卖方、明细、装运信息；订单直接开一级单据（PI / CI / PL / CPL），二级单据（提单 / 原产地证 / 保险单 / 报关单）从「当前发票 + 装箱单」派生
@@ -88,7 +88,7 @@
   A: Locally in the browser's localStorage. Nothing is sent to any server. / 只存在浏览器 localStorage 中，不会上传任何服务器。
 
 - **Q: What documents can I generate? / 能生成哪些单证？**
-  A: 15 trade documents plus 4 utility tools, plus an orders page (20 pages in total). See the tables above. / 15 种单证 + 4 个实用工具，外加订单管理页（共 20 个页面），见上方表格。
+  A: 15 trade documents plus 4 utility tools, plus a homepage, an orders page and a data manager (22 pages in total). See the tables above. / 15 种单证 + 4 个实用工具，外加首页、订单管理页与数据管理页（共 22 个页面），见上方表格。
 
 - **Q: What languages are supported? / 支持哪些语言？**
   A: Chinese and English. The UI switches instantly and document previews can show both languages. / 中英文，界面可切换，预览可中英对照。

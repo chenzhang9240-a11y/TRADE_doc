@@ -93,7 +93,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：219 个 Playwright 用例，跑一遍约 360 秒。**
+**已有自动化回归网：222 个 Playwright 用例，跑一遍约 360 秒。**
 
 ```bash
 npx playwright test                 # 全量

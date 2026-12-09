@@ -22,7 +22,8 @@
 ```
 TRADE_doc/
 ├── index.html                      # 首页工作台（统计 + 指令栏 + 工具网格 + 最近文档 + 备份/恢复）
-├── orders.html                     # 订单管理（订单主数据 + 两级单据包 + 一键整套）`n├── storage.html                    # 数据管理（占用 / 单据 / 历史快照 / 删除恢复）
+├── orders.html                     # 订单管理（订单主数据 + 两级单据包 + 一键整套）
+├── storage.html                    # 数据管理（占用 / 单据 / 历史快照 / 删除恢复）
 │
 ├── commercial-invoice.html         # 商业发票（模板系统）
 ├── commercial-quotation.html       # 商业报价单（模板系统）
@@ -45,11 +46,11 @@ TRADE_doc/
 ├── payment-calculator.html         # 付款条款计算器
 ├── shipping-mark.html              # 唛头生成器
 │
-├── common.js                       # 共享逻辑（3171 行）：i18n、存储、模板系统、导出、订单预填
-├── common.css                      # 共享样式（1203 行）：设计系统、深色主题、移动端、打印样式
-├── excel-export.js                 # Excel 导出（1582 行）：每种单证一个渲染器
-├── orders.js                       # 订单数据层 + 两级单据字段映射（523 行）
-├── doc-engine.js                   # 统一表单引擎（约 480 行，14 页共用）
+├── common.js                       # 共享逻辑（3632 行）：i18n、存储、模板系统、导出、订单预填
+├── common.css                      # 共享样式（1233 行）：设计系统、深色主题、移动端、打印样式
+├── excel-export.js                 # Excel 导出（1634 行）：每种单证一个渲染器
+├── orders.js                       # 订单数据层 + 两级单据字段映射（625 行）
+├── doc-engine.js                   # 统一表单引擎（499 行，14 页共用）
 ├── schema-*.js                     # 14 份字段描述（每页一份：分区 / 字段 / 明细列 / 合计 / 模式 Tab）
 ├── sw.js                           # Service Worker（离线缓存，仅真实域名注册）
 ├── html2pdf.bundle.min.js          # 图片版 PDF 库
@@ -374,7 +375,7 @@ TRADE_doc/
 ### General
 
 **Q: What is TRADE_doc? Is it free? / TRADE_doc 是什么？免费吗？**
-A: A free, open-source trade document generator (MIT). 20 pages: 15 documents + 4 utilities + an orders page. No signup, no server. / 免费开源（MIT）的外贸单证生成工具，20 个页面（15 单证 + 4 工具 + 订单页），无需注册、无服务端。
+A: A free, open-source trade document generator (MIT). 22 pages: 15 documents + 4 utilities + a homepage, an orders page and a data manager. No signup, no server. / 免费开源（MIT）的外贸单证生成工具，22 个页面（15 单证 + 4 工具 + 首页 + 订单页 + 数据管理页），无需注册、无服务端。
 
 **Q: Where is my data stored? / 数据存在哪里？**
 A: Only in your browser's localStorage, namespaced by an anonymous user ID. Nothing is uploaded. / 只存在浏览器 localStorage，按匿名用户 ID 分区，不上传任何服务器。
