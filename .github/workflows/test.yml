@@ -37,6 +37,7 @@ jobs:
           node --check excel-export.js
           node --check orders.js
           node --check doc-engine.js
+          node --check storage.js
 
       - name: Cache Playwright browsers
         uses: actions/cache@v4

@@ -62,7 +62,7 @@ cd C:\Users\chenz\Documents\GitHub\TRADE_doc
 python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/index.html
 
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
-node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js
+node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js && node --check storage.js
 
 # 全量回归（222 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
@@ -89,7 +89,7 @@ node tests/_update-engine-structure.js && git diff tests/_fixtures/engine-struct
 4. **小步提交** —— 一项改动一个 commit，每步都能单独 `git revert`
 5. **改完更新文档** —— 硬约束变了改本文件；细节变了改 `docs/guide/` 对应章节
 
-**提交前自检**：`node --check` × 4 → `npm test` 全绿 → 涉及字段变化的已更新基线 → 涉及站点内容的已 bump `sw.js` 的 `VERSION`。
+**提交前自检**：`node --check` × 5 → `npm test` 全绿 → 涉及字段变化的已更新基线 → 涉及站点内容的已 bump `sw.js` 的 `VERSION`。
 
 ---
 

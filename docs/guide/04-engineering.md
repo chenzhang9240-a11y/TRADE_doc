@@ -83,7 +83,7 @@ function esc(str) {
 6. **修改后自检**
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
-   node --check common.js && node --check excel-export.js
+   node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js && node --check storage.js
    # 2. 回归测试（222 例，约 360 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
