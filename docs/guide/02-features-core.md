@@ -124,8 +124,12 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 - `getRecentDocuments()` 的 `title` 按界面语言给（同时保留 `titleZh`/`titleEn`）。
 
 ### 汇率来源
-- 取到实时汇率后写 `data.rateUpdatedAt` / `data.rateSource`，界面上 `rateHintHtml()` 显示「实时汇率 · 11/27 12:37 · exchangerate-api.com」；没有时间戳时提示「手动输入，或点 ↻ 取实时汇率」。
-- `↻` 按钮补 `aria-label`（与 `title` 同文案）。
+- **三家并发、取最先成功的**：`cdn.jsdelivr.net` 的 `@fawazahmed0/currency-api`（静态 JSON，小写币种键）、`open.er-api.com/v6`、`api.exchangerate-api.com/v4`。三家都允许跨域，响应格式在页面里归一化成 `{rate, source, rates}`。
+- 所有请求共享一个 **6 秒超时**（`AbortController`），`window.FX_TIMEOUT_MS` 可覆盖；成功一家后中止其余请求，避免按钮卡死。
+- 全部失败时按顺序回退：**上次缓存** → **内置参考汇率**（`FX_FALLBACK`，USD 基准、带 `asOf` 日期）→ 手动输入。内置参考只用于兜底，`rateHintHtml()` 会显示「参考汇率 · 内置参考汇率 2026-12-08」，不会冒充实时价。
+- 取到实时汇率后写 `data.rateUpdatedAt` / `data.rateSource`，界面显示「实时汇率 · 11/27 12:37 · open.er-api.com」；缓存显示「缓存汇率」，内置显示「参考汇率」。
+- `↻` 按钮补 `aria-label`（与 `title` 同文案）。提示里带代理说明：若开着系统代理且国外域名不可达，可把三个汇率域名设为直连或关闭代理。
+- **一键调换**：目标货币左侧的 ⇄ 交换源/目标币种，汇率取倒数（6 位小数）并清空 `rateUpdatedAt` / `rateSource`，不自动联网；金额不变、结果按新币种对重算，同币种时按钮禁用。汇率输入框 `step="any"` 以容纳 `1/160.55` 这类倒数。货币对是一个整体控件（`1fr / auto / 1fr`）：两个下拉天然**等宽**，⇄ 按钮自动宽度、居中且不被压窄；源货币下拉与批量换算区左对齐，两个标签分别与自己的下拉左对齐。
 
 ---
 
@@ -136,18 +140,18 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | 依赖 | 处理 |
 |---|---|
 | ExcelJS（原来只有 `cdn.jsdelivr.net`） | 下载到本地 `exceljs.bundle.min.js`（925KB）；`ensureExcelJs()` 按数组顺序试，本地失败才回落 CDN |
-| 汇率 `api.exchangerate-api.com` | 按源币种缓存 `fx_rates_<from> = { at, rates }`；取不到就用缓存，并弹提示说明是旧汇率；连缓存都没有就提示手动输入 |
+| 汇率（jsDelivr / open.er-api / exchangerate-api 三家） | 按源币种缓存 `fx_rates_<from> = { at, rates }`；三家都取不到先用缓存并提示旧汇率；连缓存都没有则填内置参考汇率（标注日期）并提示检查代理，最后才提示手动输入 |
 | IP 语言探测 `ipapi.co` | `navigator.onLine === false` 时直接不发（它只是猜语言，没必要为它卡 3 秒） |
-| 页面本身 | `sw.js`（Service Worker）预缓存 25 个文件（19 页 + 4 个库 + index），断网刷新照常打开 |
+| 页面本身 | `sw.js`（Service Worker）预缓存 44 项（22 个页面 + 共享脚本/schema + 2 个库），断网刷新照常打开 |
 
 ### Service Worker 的两条规矩
 1. **只在真实域名注册**。`localhost` / `127.0.0.1` 一律跳过 —— 那里是开发和 Playwright 跑测试的地方，注册了 SW 之后改文件刷新还是旧缓存，测试也会读到上一次的 HTML。本机想验证离线能力就用 `?sw=1` 强制注册。
 2. **改站点内容必须把 `sw.js` 顶部的 `VERSION` 加一**（`trade_doc_v1` → `v2`）。`activate` 会删掉非当前版本的缓存，不加版本用户会一直看到旧页面。
 
-### 离线回归怎么测（`tests/offline.spec.js`，5 例）
+### 离线回归怎么测（`tests/offline.spec.js`，10 例）
 - 用 `context.route('**/*')` 拦掉所有非 `127.0.0.1:8123` 的请求，再跑一次 Excel 导出 —— 断言文件 >2KB、文件名带单号、`external` 请求列表为空。这条能直接抓出「又把某个库放回 CDN」。
 - 断网状态下打开 CI、切到预览，断言标题/标签/表单都在、无未捕获错误。
-- 汇率：先 mock 一次成功响应（写缓存），再把接口 abort，断言 `data.exchangeRate` 变成缓存值、`rateSource` 含「缓存」、右上角有提示。
+- 汇率：用 `context.route` 把三家分别 mock/abort，覆盖主源失败落备用源、jsDelivr 小写键归一化、全部失败用缓存、无缓存用内置参考汇率、请求挂起按超时回退五种情况。
 - 断言 localhost 下 `getRegistrations()` 为 0。
 - `?sw=1` 注册后检查预缓存条目 >20、含 `common.js` 与 `exceljs.bundle.min.js`，然后 `context.setOffline(true)` 重新打开页面仍能渲染。
 
@@ -196,8 +200,8 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 
 ### 页面 `orders.html`
 - 列表视图（单号 / 买方 / 金额 / 编辑删除）+ 编辑视图（基本信息、买方、卖方、贸易装运、明细表格、备注）。
-- 明细表格 11 列：品名 / HS / 数量 / 单位 / 单价 / 小计 / **件数 / 毛重 / 净重 / 唛头** / 删除。
-  后四列是 C1d 补的——提单、装箱单、原产地证都要件数和重量，没有这几列，映射表指向的字段永远填不进去。
+- 明细表格 11 列：品名 / HS / 数量 / 单位 / 单价 / **件数 / 净重 / 毛重 / 金额 / 唛头** / 删除。
+  其中件数、净重、毛重、唛头是 C1d 补的——提单、装箱单、原产地证都要件数和重量，没有这几列，映射表指向的字段永远填不进去。金额列只读，始终按 `qty × unitPrice` 现算。
   列多了用 `.ord-items-wrap` 横向滚动（`min-width: 860px`），不硬压列宽。
 - 明细行改动只刷当前行小计与总计，**不重绘整表**（重绘会抢焦点，这个坑 B6 已经踩过一次）。
 - 空订单（既没有单号也没有买方公司）不允许保存。

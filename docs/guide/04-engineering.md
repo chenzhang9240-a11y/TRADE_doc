@@ -84,7 +84,7 @@ function esc(str) {
    ```bash
    # 1. 语法检查（所有页面内联脚本 + 共享脚本）
    node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js && node --check storage.js
-   # 2. 回归测试（222 例，约 360 秒；会自动起 8123 端口的静态服务）
+   # 2. 回归测试（228 例，约 360 秒；会自动起 8123 端口的静态服务）
    npx playwright test
    ```
    CI（`.github/workflows/test.yml`）在 push `main` / 提 PR 时跑同样的检查；Linux 上 webServer 用 `python3`（`PYTHON` 环境变量可覆盖）。
@@ -93,7 +93,7 @@ function esc(str) {
 
 ## 测试现状
 
-**已有自动化回归网：222 个 Playwright 用例，跑一遍约 360 秒。**
+**已有自动化回归网：228 个 Playwright 用例，跑一遍约 360 秒。**
 
 ```bash
 npx playwright test                 # 全量

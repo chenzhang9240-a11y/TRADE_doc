@@ -56,7 +56,7 @@ TRADE_doc/
 ├── html2pdf.bundle.min.js          # 图片版 PDF 库
 ├── exceljs.bundle.min.js           # ExcelJS 4.4.0 本地副本（离线导出）
 │
-├── tests/                          # Playwright 回归（222 例）+ _fixtures 预览金标准
+├── tests/                          # Playwright 回归（228 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml      # CI：语法检查 + 全量回归
 ├── docs/guide/                     # 架构 / 功能 / 导出 / 工程 / 决策 五章
 ├── docs/superpowers/               # specs 设计文档、plans 实施计划与设计稿、sdd 任务报告
@@ -242,8 +242,8 @@ TRADE_doc/
 
 ### 16. Currency Converter / 汇率换算
 - **Page**: `currency-converter.html` · **DT**: `currency_converter` · 实用工具
-- **字段**: 基准币种、目标币种、汇率、金额、换算结果；支持多行换算表
-- **支持币种**: USD CNY EUR GBP JPY HKD AUD CAD KRW SGD THB INR BRL RUB MXN（汇率需手动输入，不联网抓取）
+- **字段**: 基准币种、目标币种、汇率、金额、换算结果；支持多行换算表；目标货币左侧的 ⇄ 可一键交换币种（汇率取倒数、来源清空）
+- **支持币种**: USD CNY EUR GBP JPY HKD AUD CAD KRW SGD THB INR BRL RUB MXN（可点 ↻ 联网取实时汇率：jsDelivr / open.er-api / exchangerate-api 三家并发回退；全部不可达时用缓存或内置参考汇率，也可手动输入）
 
 ### 17. Invoice Number Generator / 发票编号生成器
 - **Page**: `invoice-number.html` · **DT**: `invoice_number` · 实用工具
@@ -350,7 +350,7 @@ TRADE_doc/
 | 其他 | 无行级自动计算（合计由页面级函数处理） |
 
 ### Testing
-- **Playwright 回归网，222 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
+- **Playwright 回归网，228 个用例，全量约 6 分钟**（`npx playwright test` / `npm test`）
 - `playwright.config.js`：`webServer` 自动起 `python -m http.server 8123`（Linux/CI 用 `python3`），`locale: zh-CN`、`timezoneId: Asia/Shanghai`、`workers: 1`、失败截图
 - 主要 spec：`smoke`（19 页加载/预览/示例）、`totals`（合计联动）、`export`（Excel/PDF 管线）、`save`（保存反馈）、`validate`（导出前体检）、`mobile`（390px）、`i18n`（英文零中文）、`offline`（断网/SW/汇率缓存）、`templates` + `templates-v2`、`orders` + `order-writeback` + `doc-chain`（订单与两级单据）、`schema-snapshot`（19 页字段契约基线）、`backup`（备份/恢复）、`hygiene`、`ai`、以及 6 个统一引擎 spec
 - 引擎三重门禁：结构基线（`tests/_fixtures/engine-structure.json`）、预览金标准（`tests/_fixtures/*-preview.html` 逐字符）、字段契约基线
