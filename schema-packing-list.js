@@ -71,7 +71,7 @@
         { key: 'items.unitOfMeasure', field: 'unitOfMeasure', label: 'UNIT', labelCn: '单位', type: 'text' },
         { key: 'items.netWeight', field: 'netWeight', label: 'N.W.', labelCn: '净重(kg)', type: 'number', align: 'right' },
         { key: 'items.grossWeight', field: 'grossWeight', label: 'G.W.', labelCn: '毛重(kg)', type: 'number', align: 'right' },
-        { key: 'items.measurement', field: 'measurement', label: 'MEAS.', labelCn: '体积', type: 'text' }
+        { key: 'items.measurement', field: 'measurement', label: 'MEAS.(CBM)', labelCn: '体积(CBM)', type: 'number', align: 'right' }
       ]
     },
 

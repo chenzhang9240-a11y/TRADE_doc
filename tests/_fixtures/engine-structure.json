@@ -275,7 +275,7 @@
       "单位",
       "净重(kg)",
       "毛重(kg)",
-      "体积",
+      "体积(CBM)",
       "操作"
     ],
     "colWidths": [
@@ -304,7 +304,7 @@
           "单位",
           "净重(kg)",
           "毛重(kg)",
-          "体积",
+          "体积(CBM)",
           "操作"
         ],
         "rows": 2
@@ -312,7 +312,7 @@
     ],
     "totals": "合计 / Totals总件数70总净重 (kg)205.00总毛重 (kg)235.00总体积3.70 CBM",
     "totalsCount": 1,
-    "numberInputs": 6,
+    "numberInputs": 8,
     "totalsInCard": true,
     "subLabels": 0,
     "readonly": 0,

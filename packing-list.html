@@ -147,6 +147,22 @@ var PL_TMPL_SECTION_LABELS = {
 };
 function isFld(key){return isFieldVisible(DT,key,PL_DEFAULT_FIELDS);}
 function isFldR(key){return isFieldRequired(DT,key,PL_DEFAULT_FIELDS);}
+// 历史数据清洗：明细的重量/体积曾是文本框，存过 "2.5 CBM" / "125 kg" 这类带单位的值。
+// 改成 number 输入后这种值在 <input type=number> 里会显示为空，等于静默丢数，所以加载时转成数字并落盘。
+function plNormalizeItems(d){
+  var changed=false;
+  (d.items||[]).forEach(function(it){
+    ['netWeight','grossWeight','measurement'].forEach(function(k){
+      var v=it[k];
+      if(typeof v==='string'&&v!==''&&!/^\s*-?\d+(\.\d+)?\s*$/.test(v)){
+        var n=parseFloat(v);
+        it[k]=isFinite(n)?String(n):'';
+        changed=true;
+      }
+    });
+  });
+  return changed;
+}
 function init(){try{applyTheme();ensureTmplData(DT,PL_DEFAULT_FIELDS);var s=loadDocData(DT);
   var aiPrefill = loadAiPrefill(DT);
   if (aiPrefill && !s) {
@@ -155,7 +171,7 @@ function init(){try{applyTheme();ensureTmplData(DT,PL_DEFAULT_FIELDS);var s=load
     saveDocData(DT, data);
     localStorage.removeItem(getUserId() + '_ai_prefill_' + DT);
     showAiSuggestion(aiPrefill.suggestion);
-  } else { data = s ? s : getDefaultDoc(DT); }migrateTmplData(DT,PL_DEFAULT_FIELDS);renderAll();}catch(e){console.error('init error:',e);document.getElementById('form-container').innerHTML='<div style="color:red;padding:20px;">Error: '+esc(e.message)+'</div>';}}
+  } else { data = s ? s : getDefaultDoc(DT); }if(plNormalizeItems(data))saveDocData(DT,data);migrateTmplData(DT,PL_DEFAULT_FIELDS);renderAll();}catch(e){console.error('init error:',e);document.getElementById('form-container').innerHTML='<div style="color:red;padding:20px;">Error: '+esc(e.message)+'</div>';}}
   injectPageFaq();
 // Shared functions (renderAll, renderTopBar, renderHeader, renderTabs, switchTab, renderClearModal, esc) in common.js
 // 合计块：全部由明细自动汇总（2026-11 起移除"手动填写合计"的输入框）
@@ -373,8 +389,8 @@ function loadSample(){var s=getDefaultDoc(DT);s.shipperCompany='Shanghai Export 
 s.consigneeName='John Smith';s.consigneeCompany='ABC Trading';s.consigneeAddress='456 Fifth Ave, New York';s.consigneePhone='+1 212 555 0123';
 s.invoiceNo='INV-2026-001';s.poNo='PO-2026-042';s.dateOfExport='2026-05-15';s.waybillNo='AWB-123-456';s.vessel='COSCO SHANGHAI';
 s.portOfLoading='Shanghai';s.portOfDischarge='New York';
-s.items=[{marks:'ABC/NYC',noOfPkgs:'50',typeOfPackaging:'Carton',description:'Stainless Steel Water Bottle - 500ml',qty:'500',unitOfMeasure:'pcs',netWeight:'125.00',grossWeight:'140.00',measurement:'2.5 CBM'},
-{marks:'ABC/NYC',noOfPkgs:'20',typeOfPackaging:'Carton',description:'Thermal Flask - 750ml',qty:'200',unitOfMeasure:'pcs',netWeight:'80.00',grossWeight:'95.00',measurement:'1.2 CBM'}];
+s.items=[{marks:'ABC/NYC',noOfPkgs:'50',typeOfPackaging:'Carton',description:'Stainless Steel Water Bottle - 500ml',qty:'500',unitOfMeasure:'pcs',netWeight:'125.00',grossWeight:'140.00',measurement:'2.5'},
+{marks:'ABC/NYC',noOfPkgs:'20',typeOfPackaging:'Carton',description:'Thermal Flask - 750ml',qty:'200',unitOfMeasure:'pcs',netWeight:'80.00',grossWeight:'95.00',measurement:'1.2'}];
 s.remarks='Packed in export standard cartons suitable for sea freight.';s.signatureName='Wang Wei';s.signatureTitle='Export Manager';s.signatureDate='2026-05-16';
 data=s;saveDocData(DT,data);renderAll();}
 init();
