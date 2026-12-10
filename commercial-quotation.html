@@ -295,10 +295,8 @@ function renderPreview(){
   function pv(v){return v&&v!==''?esc(v):'&nbsp;';}
   function show(key){return isFieldVisible(DT,key,CQ_DEFAULT_FIELDS);}
   var h='<div class="invoice-preview" id="preview-content">';
-  // Logo
-  if(show('logo.enabled')&&d.logo){h+='<div style="text-align:center;margin-bottom:12px;"><img src="'+esc(d.logo)+'" style="max-height:50px;"></div>';}
-  // Title
-  h+='<div class="header-title">'+tr2('COMMERCIAL QUOTATION','商业报价单')+'</div>';
+  // Title（公司 logo 有则与标题同一行、靠左；是否显示受模板 logo 开关控制）
+  h+=docTitleMarkup('header-title',tr2('COMMERCIAL QUOTATION','商业报价单'),show('logo.enabled')?d.logo:'');
   // Seller / Buyer
   var showSeller=show('seller.sellerCompany')||show('seller.sellerAddress')||show('seller.sellerName')||show('seller.sellerPhone')||show('seller.sellerEmail')||show('seller.sellerTaxId');
   var showBuyer=show('buyer.buyerCompany')||show('buyer.buyerAddress')||show('buyer.buyerName')||show('buyer.buyerPhone')||show('buyer.buyerEmail')||show('buyer.buyerTaxId');

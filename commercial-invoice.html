@@ -438,10 +438,7 @@ function renderPreview() {
   var html = '<div class="invoice-preview" id="preview-content">';
 
   // Header
-  html += '<div class="title">' + tr('COMMERCIAL INVOICE', '商业发票') + '</div>';
-  if (d.logo) {
-    html += '<div style="text-align:right;margin-bottom:8px;"><img src="' + d.logo + '" alt="logo" style="max-width:140px;max-height:56px;object-fit:contain;"></div>';
-  }
+  html += docTitleMarkup('title', tr('COMMERCIAL INVOICE', '商业发票'), d.logo);
 
   // Issuer & To (two-col address layout)
   var shipperVisible = isFld('shipper.company') || isFld('shipper.address') || isFld('shipper.phone') || isFld('shipper.taxId');

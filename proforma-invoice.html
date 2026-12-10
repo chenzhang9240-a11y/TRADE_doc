@@ -149,8 +149,7 @@ function renderPreview(){
   var d=data,isZh2=previewLang==='zh';
   function tr2(en,zh){return isZh2?zh:en;}
   var h='<div class="invoice-preview" id="preview-content">';
-  if(d.logo)h+='<div style="text-align:center;margin-bottom:16px;"><img src="'+esc(d.logo)+'" style="max-height:50px;"></div>';
-  h+='<div class="header-title">'+tr2('PROFORMA INVOICE','形式发票')+'</div>';
+  h+=docTitleMarkup('header-title',tr2('PROFORMA INVOICE','形式发票'),d.logo);
   h+='<table><tbody><tr><td style="width:50%;"><div class="section-label2">'+tr2('SELLER','卖方')+'</div>';
   h+='<div class="section-value">'+esc(d.sellerName||'—')+'</div><div class="section-value">'+esc(d.sellerAddress||'—')+'</div>';
   if(d.sellerPhone)h+='<div class="section-value">Tel: '+esc(d.sellerPhone)+'</div>';

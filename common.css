@@ -306,6 +306,20 @@ input[type="number"].input-field::-webkit-inner-spin-button, input[type="number"
   padding-bottom: 18px;
   margin-bottom: 28px;
 }
+/* 标题行带公司 logo：左 logo / 中标题 / 右空列（第三列只为让标题真正居中，不需要占位元素） */
+.invoice-preview .header-title.has-logo,
+.invoice-preview .title.has-logo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+.invoice-preview .doc-title-logo {
+  justify-self: start;
+  max-width: 100%;
+  max-height: 56px;
+  object-fit: contain;
+}
 .invoice-preview .header-subtitle {
   font-size: 13px;
   color: #457b9d;
@@ -1184,6 +1198,17 @@ select.tmpl-select { width: auto !important; max-width: 320px; min-width: 140px;
   .invoice-preview .field-row { flex-direction: column; margin-bottom: 8px; }
   .invoice-preview .field-label { min-width: 0; }
   .invoice-preview .field-value { word-break: break-word; }
+  /* 预览标题 + logo：≤640px 一行放不下（30px 标题 + logo 会互相挤压，两侧列被压成 0），
+     改成 logo 在上、标题仍居中 */
+  .invoice-preview .title.has-logo,
+  .invoice-preview .header-title.has-logo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 10px;
+  }
+  .invoice-preview .doc-title-text { align-self: stretch; text-align: center; }
+  .invoice-preview .doc-title-logo { max-height: 40px; }
   .save-chip { top: 58px; right: 10px; font-size: 12px; }
   .order-bar { align-items: flex-start; }
   .order-bar-actions { width: 100%; }

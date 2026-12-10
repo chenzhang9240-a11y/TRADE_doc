@@ -2246,6 +2246,19 @@ function esc(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// 预览标题行：有 logo 时把 logo 放到标题同一行左侧（贴内容左边缘，标题仍在页面正中）。
+// 无 logo 时必须输出与历史逐字符相同的 <div class="cls">text</div>——
+// CI/PI/CQ 的预览金标准依赖这一点，不要在这里顺手加 class 或空白。
+function docTitleMarkup(cls, text, logo) {
+  var t = text || '';
+  var l = (logo === null || logo === undefined) ? '' : String(logo);
+  if (!l) return '<div class="' + cls + '">' + t + '</div>';
+  return '<div class="' + cls + ' has-logo">'
+    + '<img class="doc-title-logo" src="' + esc(l) + '" alt="logo">'
+    + '<span class="doc-title-text">' + t + '</span>'
+    + '</div>';
+}
+
 function renderTopBar() {
   var isHome = window.location.pathname.indexOf('index.html') !== -1
                || window.location.pathname === '/' || window.location.pathname.endsWith('/');
