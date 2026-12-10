@@ -81,6 +81,7 @@
 
 | 2026-12-09 | **汇率换算一键调换**：单笔换算的目标货币左侧加 ⇄ 按钮（保持一行五格布局），交换 `baseCurrency`/`targetCurrency`，汇率取倒数（6 位小数）并清空 `rateUpdatedAt`/`rateSource`，不自动联网；金额不变、结果按新币种对重算，同币种时禁用。汇率输入框 `step` 改为 `any`，避免倒数被 HTML step 校验拒绝。`tests/hygiene.spec.js` 新增 2 例，测试 226→228 例 |
 | 2026-12-09 | **汇率换算多源回退**：原实现只依赖 `api.exchangerate-api.com/v4`，在国内网络或代理节点故障时完全取不到（实测系统代理开启时该域名及所有国外 CDN 均不可达，而国内域名正常）。改为三家并发（`cdn.jsdelivr.net` 的 currency-api、`open.er-api.com/v6`、`api.exchangerate-api.com/v4`）、共享 6 秒超时、成功一家即中止其余请求；响应格式在页面内归一化。全部失败依次回退：缓存 → 内置参考汇率（USD 基准、`asOf: 2026-12-08`，界面明确标注「参考汇率」不冒充实时价）→ 手动输入。提示里说明代理排查方式。`tests/offline.spec.js` 新增 4 例（备用源、jsDelivr 小写键归一化、内置兜底、超时），测试 222→226 例 |
+| 2026-12-10 | **预览标题行 logo（CI / PI / CQ 统一）**：上传的公司 logo 原来在 PI/CQ 是标题上方居中、在 CI 是标题下方右对齐，三张单据三种版式。统一改为与单据名称同一行、贴内容左边缘，标题仍水平居中。实现是 `common.js` 的 `docTitleMarkup(cls, text, logo)` + `common.css` 的 `grid minmax(0,1fr) auto minmax(0,1fr)`（两侧等宽列夹住标题，第三列不需要占位元素）。**没选**给标题加左右 `padding` 预留 logo 位——A4 内容宽 696px 下 `COMMERCIAL QUOTATION` 会被挤成两行；**没选**绝对定位——窄屏会和标题文字重叠。≤640px 一行放不下（两侧列被压成 0，logo 变 0 宽），改成 logo 在上、标题居中。无 logo 分支逐字符复刻旧 markup，三份预览金标准不变；新增 `tests/preview-logo-title.spec.js` 9 例（桌面 3 + 转义 1 + 无 logo 兜底 1 + 打印 1 + 窄屏 3），测试 228→237 例 |
 | 2026-12-09 | **装箱单体积数值化 + 订单明细列序调整**：装箱单表单的体积列统一为「体积(CBM)」并改用 number 输入（此前是文本框，`2.5 CBM` 这样的值进不了合计）；`init()` 增加历史数据清洗，把带单位的重量/体积值转成数字并落盘，避免在 number 框里显示为空；预览与 Excel 仍按数字输出，合计行保留 `CBM`。订单明细列序调整为 品名 / HS / 数量 / 单位 / 单价 / 件数 / 净重 / 毛重 / 金额 / 唛头，唛头仍在明细行、置于金额之后，数据模型不变。同步更新引擎结构基线、字段契约基线、装箱单预览金标准。测试 222 例保持全绿 |
 
 Github 仓库地址：https://github.com/chenzhang9240-a11y/TRADE_doc

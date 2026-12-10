@@ -72,7 +72,7 @@ TRADE_doc/
 │
 ├── llms.txt / llms-full.txt       # 供 LLM 抓取的项目说明
 ├── robots.txt
-├── tests/                         # Playwright 回归（228 例）+ _fixtures 预览金标准
+├── tests/                         # Playwright 回归（237 例）+ _fixtures 预览金标准
 ├── .github/workflows/test.yml     # CI：语法检查 + 全量回归
 ├── docs/superpowers/              # 设计文档（specs）与实施计划、设计稿（plans）
 ├── docs/guide/                    # 架构 / 功能 / 导出 / 工程 / 决策 五章（CLAUDE.md 的详细版）
@@ -118,7 +118,7 @@ npx serve .
 
 ## 测试
 
-回归网用 Playwright，共 **228 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
+回归网用 Playwright，共 **237 个用例**，一条命令跑完约 **360 秒**（`webServer` 会自动在 8123 端口起静态服务，不用手工启动服务器）。CI 在 `.github/workflows/test.yml`，push `main` 或提 PR 时跑语法检查 + 全量回归。
 
 ```bash
 npm install          # 首次

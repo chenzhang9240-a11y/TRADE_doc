@@ -72,6 +72,7 @@ registerExportValidator(dt, fn)    // 页面自定义规则（目前没有页面
 | `.items-table-container` 横向滚动 + `.items-table{min-width:620px}` | 宁可横滑，也别把列压成豆腐块 |
 | `#preview-container` 横向滚动；`.invoice-preview .field-row` 改上下两行 | `.field-label` 原来是 `min-width:145px` 的固定标签列，窄屏会把值挤成一列单字（实测值宽只剩 11px） |
 | `.doc-page { padding-top: 52px }` | 桌面是 60px，手机上多出的空白很明显 |
+| `.invoice-preview .title.has-logo` 改成上下堆叠（logo 在上、标题仍居中） | 30px 标题 + logo 一行放不下：375px 时中间列吃满宽度，两侧列被压成 0，logo 会变成 0 宽不可见 |
 
 ⚠ **`.save-chip` 的位置/颜色/过渡全部在 CSS 里**（`#save-chip.save-chip` + `.show` 类），不要再用 `el.style.cssText` 写内联样式——内联样式优先级高于媒体查询，移动端就改不动了。
 

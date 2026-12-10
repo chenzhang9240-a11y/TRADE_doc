@@ -1,7 +1,7 @@
 // TRADE_doc Service Worker —— 让"纯本地、离线可用"名副其实
 // 策略：同源 GET 先读缓存、没命中再走网络并回填；外网请求（汇率/IP 探测）完全不拦。
 // 改站点内容时记得把 VERSION 加一，否则用户会一直看到旧缓存。
-var VERSION = 'trade_doc_v29';
+var VERSION = 'trade_doc_v30';
 var CACHE = VERSION;
 var ASSETS = [
   './beneficiary-certificate.html',

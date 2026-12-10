@@ -18,7 +18,7 @@ TRADE_doc 是免费开源的外贸单证生成工具，19 个页面（15 种贸�
 - **数据存储：** 浏览器 `localStorage`，不上传服务器。Key 使用 `getUserId()` 前缀（如 `'user_xxx_'`）
 - **许可证：** MIT
 - **当前目录：** `c:\Users\chenz\Documents\GitHub\TRADE_doc`
-- **测试：** Playwright 回归 228 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 6 分钟
+- **测试：** Playwright 回归 237 例（`tests/`，2026-11 阶段 B 建立），`npx playwright test` 一条命令跑完约 6 分钟
 
 ---
 
@@ -547,6 +547,11 @@ function renderPreview() {
 
 `show()` 辅助函数：`function show(enabled, html) { return enabled ? html : ''; }`
 在 preview 中，字段不被 `<div>` 包裹，而是通过条件判断（`show()`）控制整个 HTML 片段的输出。
+
+**标题行 logo**：CI / PI / CQ 的预览标题统一由 `common.js` 的 `docTitleMarkup(cls, text, logo)` 生成。有 logo 时输出
+`<div class="cls has-logo"><img class="doc-title-logo"><span class="doc-title-text">标题</span></div>`，靠 `common.css` 的
+`grid minmax(0,1fr) auto minmax(0,1fr)` 让 logo 贴内容左边缘、标题仍在页面正中；≤640px 改成上下堆叠。
+**没有 logo 时必须输出与历史上逐字符相同的 `<div class="cls">标题</div>`**——三份预览金标准（`tests/_fixtures/{ci,pi,cq}-preview.html`）依赖这一点，改这里先跑 `tests/ci-engine.spec.js` / `tests/engine-pages-3-4.spec.js` / `tests/engine-pages-5-6.spec.js`。
 
 ---
 

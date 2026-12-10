@@ -64,7 +64,7 @@ python -m http.server 8000 --bind 127.0.0.1     # 打开 http://localhost:8000/i
 # 语法检查（页面内联脚本没有构建期检查，改完先跑这个）
 node --check common.js && node --check excel-export.js && node --check orders.js && node --check doc-engine.js && node --check storage.js
 
-# 全量回归（228 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
+# 全量回归（237 例，约 360 秒；自动起 8123 端口的静态服务，不用手工开）
 npm test
 
 # 单组
@@ -109,6 +109,7 @@ node tests/_update-engine-structure.js && git diff tests/_fixtures/engine-struct
 
 | 日期 | 决策 |
 |---|---|
+| 2026-12-10 | **预览标题行 logo**：CI / PI / CQ 的公司 logo 从「标题上方居中」（PI/CQ）和「标题下方右对齐」（CI）统一成**与单据名称同一行、贴内容左边缘**，标题仍保持页面水平居中。新增 `common.js` 的 `docTitleMarkup(cls, text, logo)`：无 logo 时输出与历史逐字符相同的 `<div class="cls">标题</div>`，三份预览金标准不重新生成；有 logo 时走 grid `minmax(0,1fr) auto minmax(0,1fr)`，logo 一律 `esc()`。≤640px 一行放不下，改成 logo 在上、标题居中。测试 228→237 例 |
 | 2026-12-09 | **汇率换算一键调换**：单笔换算目标货币左侧加 ⇄，交换币种并把汇率取倒数（6 位小数）、清空 `rateUpdatedAt`/`rateSource`、不自动联网；金额不变，结果重算，同币种禁用。测试 226→228 例 |
 | 2026-12-09 | **汇率换算多源回退**：原实现只依赖 `api.exchangerate-api.com/v4`，在国内网络或代理节点故障时完全取不到。改为三家并发（jsDelivr currency-api / open.er-api.com / exchangerate-api v4）、6 秒超时、成功即中止其余请求；全部失败依次回退缓存 → 内置参考汇率（2026-12-08 快照，明确标注非实时）→ 手动输入，提示里带代理排查建议。测试 222→226 例 |
 | 2026-12-09 | **装箱单体积数值化 + 订单明细列序**：装箱单体积列表头统一「体积(CBM)」、类型改 number（历史 `2.5 CBM` 加载时清洗并落盘）；订单明细列序改为 品名/HS/数量/单位/单价/件数/净重/毛重/金额/唛头（唛头仍逐行）。基线/金标准已更新 |
