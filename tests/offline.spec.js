@@ -62,15 +62,19 @@ test.describe('离线可用', () => {
   });
 
   test('汇率取不到时回退到缓存值并说明来源', async ({ page, context }) => {
-    await page.goto('/currency-converter.html');
-    await page.waitForTimeout(400);
-
-    // 先成功取一次，把缓存写进去
-    await context.route('https://api.exchangerate-api.com/**', (route) => route.fulfill({
+    // 三家汇率源都要显式拦掉，否则 CI 能连外网时结果不确定
+    await context.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+    await context.route('**/open.er-api.com/**', (route) => route.abort());
+    await context.route('**/api.exchangerate-api.com/**', (route) => route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ base: 'USD', rates: { USD: 1, CNY: 7.12 } })
     }));
+
+    await page.goto('/currency-converter.html');
+    await page.waitForTimeout(400);
+
+    // 先成功取一次，把缓存写进去
     await page.evaluate(() => window._ccFetchLiveRate());
     await page.waitForTimeout(500);
     const online = await page.evaluate(() => ({
@@ -83,8 +87,12 @@ test.describe('离线可用', () => {
     expect(online.cached, '应写入汇率缓存').toBe(true);
 
     // 再断网：应退回缓存，并弹出提示
-    await context.unroute('https://api.exchangerate-api.com/**');
-    await context.route('https://api.exchangerate-api.com/**', (route) => route.abort());
+    await context.unroute('**/cdn.jsdelivr.net/**');
+    await context.unroute('**/open.er-api.com/**');
+    await context.unroute('**/api.exchangerate-api.com/**');
+    await context.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+    await context.route('**/open.er-api.com/**', (route) => route.abort());
+    await context.route('**/api.exchangerate-api.com/**', (route) => route.abort());
     await page.evaluate(() => { data.exchangeRate = ''; window._ccFetchLiveRate(); });
     await page.waitForTimeout(900);
 
@@ -102,6 +110,97 @@ test.describe('离线可用', () => {
     expect(offline.source).toMatch(/缓存|cache/);
     expect(offline.toast, '应提示用的是缓存汇率').toMatch(/缓存|offline|cache/i);
     expect(offline.hint).toContain('缓存');
+  });
+
+  test('主汇率源失败时自动落到备用源', async ({ page, context }) => {
+    await context.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+    await context.route('**/open.er-api.com/**', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ result: 'success', base_code: 'USD', rates: { USD: 1, CNY: 7.33 } })
+    }));
+    await context.route('**/api.exchangerate-api.com/**', (route) => route.abort());
+
+    await page.goto('/currency-converter.html');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window._ccFetchLiveRate());
+    await page.waitForTimeout(800);
+
+    const r = await page.evaluate(() => ({
+      rate: data.exchangeRate,
+      source: data.rateSource,
+      cached: !!localStorage.getItem(userKey('fx_rates_USD'))
+    }));
+    expect(r.rate).toBe('7.33');
+    expect(r.source).toBe('open.er-api.com');
+    expect(r.cached, '备用源成功也要写缓存').toBe(true);
+  });
+
+  test('jsDelivr 源的小写币种键能正确归一化', async ({ page, context }) => {
+    await context.route('**/cdn.jsdelivr.net/**', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ date: '2026-12-09', usd: { usd: 1, cny: 7.45 } })
+    }));
+    await context.route('**/open.er-api.com/**', (route) => route.abort());
+    await context.route('**/api.exchangerate-api.com/**', (route) => route.abort());
+
+    await page.goto('/currency-converter.html');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window._ccFetchLiveRate());
+    await page.waitForTimeout(800);
+
+    const r = await page.evaluate(() => ({
+      rate: data.exchangeRate,
+      source: data.rateSource,
+      hint: document.querySelector('input[onchange*="exchangeRate"]').closest('div').parentElement.textContent.replace(/\s+/g, ' ')
+    }));
+    expect(r.rate).toBe('7.45');
+    expect(r.source).toBe('jsDelivr currency-api');
+    expect(r.hint).toContain('实时汇率');
+  });
+
+  test('三家都失败且无缓存时用内置参考汇率，并明确标注和提示代理', async ({ page, context }) => {
+    await context.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
+    await context.route('**/open.er-api.com/**', (route) => route.abort());
+    await context.route('**/api.exchangerate-api.com/**', (route) => route.abort());
+
+    await page.goto('/currency-converter.html');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window._ccFetchLiveRate());
+    await page.waitForTimeout(900);
+
+    const r = await page.evaluate(() => {
+      const inp = document.querySelector('input[onchange*="exchangeRate"]');
+      const chip = document.getElementById('save-chip');
+      return {
+        rate: data.exchangeRate,
+        source: data.rateSource,
+        hint: inp ? inp.closest('div').parentElement.textContent.replace(/\s+/g, ' ') : '',
+        toast: chip ? chip.textContent : ''
+      };
+    });
+    expect(Number(r.rate), 'USD→CNY 内置参考汇率').toBeCloseTo(6.672283, 4);
+    expect(r.source).toMatch(/^builtin:/);
+    expect(r.hint, '界面要标明是参考汇率').toContain('参考汇率');
+    expect(r.toast).toMatch(/参考汇率|代理/);
+  });
+
+  test('汇率请求挂起时按超时回退，不会卡死按钮', async ({ page, context }) => {
+    // 三家都不响应，页面应在 FX_TIMEOUT_MS 后自行 abort 并走回退
+    await context.route('**/cdn.jsdelivr.net/**', async (route) => { await new Promise((r) => setTimeout(r, 5000)); await route.abort().catch(() => {}); });
+    await context.route('**/open.er-api.com/**', async (route) => { await new Promise((r) => setTimeout(r, 5000)); await route.abort().catch(() => {}); });
+    await context.route('**/api.exchangerate-api.com/**', async (route) => { await new Promise((r) => setTimeout(r, 5000)); await route.abort().catch(() => {}); });
+
+    await page.goto('/currency-converter.html');
+    await page.evaluate(() => { window.FX_TIMEOUT_MS = 300; });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window._ccFetchLiveRate());
+    await page.waitForTimeout(1200);
+
+    const r = await page.evaluate(() => ({ rate: data.exchangeRate, source: data.rateSource }));
+    expect(Number(r.rate), '超时后应填内置参考汇率').toBeCloseTo(6.672283, 4);
+    expect(r.source).toMatch(/^builtin:/);
   });
 
   test('localhost 不注册 Service Worker（避免开发/测试读到旧缓存）', async ({ page }) => {

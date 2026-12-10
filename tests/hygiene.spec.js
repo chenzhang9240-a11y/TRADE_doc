@@ -149,4 +149,78 @@ test.describe('汇率来源', () => {
     expect(withTime).toMatch(/\d{1,2}\/\d{1,2} \d{2}:\d{2}/);
     expect(withTime).toContain('exchangerate-api.com');
   });
+
+  test('一键调换币种：汇率取倒数、清来源、金额不变', async ({ page }) => {
+    await page.goto('/currency-converter.html');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      data.baseCurrency = 'USD'; data.targetCurrency = 'CNY';
+      data.exchangeRate = '7.2'; data.amount = '100';
+      data.rateUpdatedAt = Date.now(); data.rateSource = 'open.er-api.com';
+      saveDocData(DT, data); renderAll();
+    });
+    await page.click('#cc-swap');
+    await page.waitForTimeout(200);
+    const r = await page.evaluate(() => {
+      const labels = [...document.querySelectorAll('.section-card .form-label')];
+      const el = labels.find((x) => /换算结果/.test(x.textContent));
+      return {
+        from: data.baseCurrency, to: data.targetCurrency, rate: data.exchangeRate,
+        at: data.rateUpdatedAt, src: data.rateSource, amount: data.amount,
+        fromSel: document.querySelector('select[onchange*="baseCurrency"]').value,
+        toSel: document.querySelector('select[onchange*="targetCurrency"]').value,
+        hint: document.querySelector('input[onchange*="exchangeRate"]').closest('div').parentElement.textContent.replace(/\s+/g, ' '),
+        result: el && el.nextElementSibling ? el.nextElementSibling.textContent.trim() : ''
+      };
+    });
+    expect(r.from).toBe('CNY');
+    expect(r.to).toBe('USD');
+    expect(r.fromSel).toBe('CNY');
+    expect(r.toSel).toBe('USD');
+    expect(Number(r.rate)).toBeCloseTo(1 / 7.2, 5);
+    expect(r.at, '调换后来源时间要清空').toBeFalsy();
+    expect(r.src, '调换后来源要清空').toBe('');
+    expect(r.amount, '金额不跟着换').toBe('100');
+    expect(r.hint).toContain('手动输入');
+    expect(r.result).toContain('13.89');
+
+    // 两个币种下拉必须等宽（源货币左侧的占位与 ⇄ 同宽）
+    const layout = await page.evaluate(() => {
+      const x = (el) => el.getBoundingClientRect().x;
+      const fromSel = document.querySelector('select[onchange*="baseCurrency"]');
+      const toSel = document.querySelector('select[onchange*="targetCurrency"]');
+      const labels = [...document.querySelectorAll('.section-card .form-label')];
+      const fromLabel = labels.find((e) => /源货币/.test(e.textContent));
+      const toLabel = labels.find((e) => /目标货币/.test(e.textContent));
+      const batch = document.querySelectorAll('.section-card')[1];
+      const batchTable = batch && batch.querySelector('table');
+      const swap = document.getElementById('cc-swap');
+      return {
+        fw: fromSel.getBoundingClientRect().width,
+        tw: toSel.getBoundingClientRect().width,
+        fromX: x(fromSel), fromLabelX: x(fromLabel),
+        toX: x(toSel), toLabelX: x(toLabel),
+        batchX: batchTable ? x(batchTable) : null,
+        swapW: swap.getBoundingClientRect().width,
+        swapBottom: swap.getBoundingClientRect().bottom,
+        selBottom: fromSel.getBoundingClientRect().bottom
+      };
+    });
+    expect(Math.abs(layout.fw - layout.tw), '两个下拉等宽').toBeLessThan(0.5);
+    expect(Math.abs(layout.fromX - layout.fromLabelX), '源货币标签与下拉左对齐').toBeLessThan(0.5);
+    expect(Math.abs(layout.toX - layout.toLabelX), '目标货币标签与下拉左对齐').toBeLessThan(0.5);
+    expect(Math.abs(layout.fromX - layout.batchX), '源货币下拉与批量换算左侧对齐').toBeLessThan(2);
+    expect(layout.swapW, '⇄ 按钮不能被压窄').toBeGreaterThanOrEqual(44);
+    expect(Math.abs(layout.swapBottom - layout.selBottom), '⇄ 与下拉底边对齐').toBeLessThan(1.5);
+  });
+
+  test('同币种时调换按钮禁用', async ({ page }) => {
+    await page.goto('/currency-converter.html');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      data.baseCurrency = 'USD'; data.targetCurrency = 'USD'; renderAll();
+    });
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => document.getElementById('cc-swap').disabled)).toBe(true);
+  });
 });
