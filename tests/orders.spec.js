@@ -173,6 +173,7 @@ test.describe('单据包与预填', () => {
     await row.locator('[data-item="hsCode"]').fill('6109.10');
     await row.locator('[data-item="qty"]').fill('1000');
     await row.locator('[data-item="unitPrice"]').fill('3.5');
+    await row.locator('[data-item="marks"]').fill('ABC/NYC');
     await page.click('#ord-save');
     await page.waitForTimeout(350);
   }
@@ -256,13 +257,15 @@ test.describe('单据包与预填', () => {
       po: data.poNo,
       pol: data.portOfLoading,
       pod: data.portOfDischarge,
-      qty: data.items[0] && data.items[0].qty
+      qty: data.items[0] && data.items[0].qty,
+      marks: data.items[0] && data.items[0].marks
     }));
     expect(r.consignee).toBe('Buyer PL');
     expect(r.po).toBe('PO-PL-1');
     expect(r.pol).toBe('Shanghai');
     expect(r.pod).toBe('Los Angeles');
     expect(r.qty).toBe('1000');
+    expect(r.marks, '明细里的唛头跟着订单走').toBe('ABC/NYC');
   });
 });
 

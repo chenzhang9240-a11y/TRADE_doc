@@ -378,8 +378,8 @@ function renderEditor() {
 
   h += '<div class="ord-card"><h2>' + t('商品明细', 'Items') + '</h2>'
     + '<div class="ord-items-wrap"><table class="ord-items"><thead><tr>'
-    + ['#', t('品名', 'Description'), 'HS', t('数量', 'Qty'), t('单位', 'Unit'), t('单价', 'Unit Price'), t('小计', 'Amount'),
-      t('件数', 'Pkgs'), t('毛重', 'G.W.'), t('净重', 'N.W.'), t('唛头', 'Marks'), '']
+    + ['#', t('品名', 'Description'), 'HS', t('数量', 'Qty'), t('单位', 'Unit'), t('单价', 'Unit Price'),
+      t('件数', 'Pkgs'), t('净重', 'N.W.'), t('毛重', 'G.W.'), t('金额', 'Amount'), t('唛头', 'Marks'), '']
       .map(function (x) { return '<th>' + x + '</th>'; }).join('')
     + '</tr></thead><tbody id="ord-items">';
   if (!o.items.length) {
@@ -395,10 +395,10 @@ function renderEditor() {
       + '<td><input class="input-field" data-item="qty" type="number" step="0.01" value="' + esc2(it.qty) + '"></td>'
       + '<td><input class="input-field" data-item="unit" value="' + esc2(it.unit) + '"></td>'
       + '<td><input class="input-field" data-item="unitPrice" type="number" step="0.0001" value="' + esc2(it.unitPrice) + '"></td>'
-      + '<td class="ord-amount" data-amount>' + amount.toFixed(2) + '</td>'
       + '<td><input class="input-field" data-item="packages" type="number" step="1" value="' + esc2(it.packages) + '"></td>'
-      + '<td><input class="input-field" data-item="grossWeight" type="number" step="0.01" value="' + esc2(it.grossWeight) + '"></td>'
       + '<td><input class="input-field" data-item="netWeight" type="number" step="0.01" value="' + esc2(it.netWeight) + '"></td>'
+      + '<td><input class="input-field" data-item="grossWeight" type="number" step="0.01" value="' + esc2(it.grossWeight) + '"></td>'
+      + '<td class="ord-amount" data-amount>' + amount.toFixed(2) + '</td>'
       + '<td><input class="input-field" data-item="marks" value="' + esc2(it.marks) + '"></td>'
       + '<td><button class="btn btn-danger btn-sm" data-act="del-item">×</button></td></tr>';
   });
